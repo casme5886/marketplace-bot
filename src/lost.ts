@@ -430,6 +430,47 @@ export async function runLostSearch(env: Env, chatId: number, messageId: number,
   }
 }
 
+/* ---------- 📱 Mini App: fon rejimida qidiruv (holati KV'da) ---------- */
+
+export interface LostProg { months: string[]; step: number; note: string; t0: number; err?: string }
+export async function lostProgress(env: Env): Promise<LostProg | null> {
+  const raw = await env.STATE.get("lost:prog");
+  return raw ? (JSON.parse(raw) as LostProg) : null;
+}
+export async function startLostScan(env: Env, months: string[]): Promise<boolean> {
+  if (await env.STATE.get("lost:job")) return false;
+  await env.STATE.put("lost:job", "1", { expirationTtl: 600 });
+  const prog: LostProg = { months, step: 0, note: "", t0: Date.now() };
+  await env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 });
+  (async () => {
+    let last = 0;
+    try {
+      const rep = await scan(env, months, (s, n) => {
+        prog.step = s;
+        prog.note = n;
+        if (Date.now() - last > 1500) {
+          last = Date.now();
+          env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
+        }
+      });
+      await env.STATE.put(keyOf(months), JSON.stringify(rep), { expirationTtl: 86400 * 3 });
+      await env.STATE.delete("lost:prog");
+    } catch (e) {
+      prog.err = (e as Error).message.slice(0, 200);
+      await env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
+    } finally {
+      await env.STATE.delete("lost:job");
+    }
+  })();
+  return true;
+}
+/** Oxirgi natija (yoshidan qat'i nazar) */
+export async function lastLost(env: Env, months: string[]): Promise<Report | null> {
+  const raw = await env.STATE.get(keyOf(months));
+  return raw ? (JSON.parse(raw) as Report) : null;
+}
+export const LOST_STEPS = STEPS;
+
 /* ---------- Muammo turlari ---------- */
 
 const PROBLEM_UZ: Record<string, string> = {
@@ -446,8 +487,7 @@ const problemUz = (p: string[]) => (p.length ? p.map((x) => PROBLEM_UZ[x] ?? x).
 export type LostMode = "v" | "uz" | "ru";
 
 /** Nakladnoy tafsiloti + Uzum supportiga murojaat matni (uz / ru) */
-export async function lostDetail(env: Env, accId: string, shopId: number, invId: number, mode: LostMode): Promise<LScreen> {
-  const lang: "uz" | "ru" = mode === "ru" ? "ru" : "uz";
+async function detailCore(env: Env, accId: string, shopId: number, invId: number) {
   const inv = await uzumGet<any>(env, accId, `/seller/shop/${shopId}/invoice/${invId}`);
   const prods = await uzumGet<any[]>(env, accId, `/seller/shop/${shopId}/invoice/getInvoiceProducts?${qs({ invoiceId: invId })}`);
   const shops = await uzumShops(env, accId);
@@ -480,6 +520,51 @@ export async function lostDetail(env: Env, accId: string, shopId: number, invId:
   const lostQty = lost.reduce((s, x) => s + x.sent - x.got, 0);
   const lostSum = lost.reduce((s, x) => s + (x.sent - x.got) * x.price, 0);
 
+  const appeal = (lang: "uz" | "ru") => {
+  const T: string[] = [];
+  if (lang === "uz") {
+    T.push("Assalomu alaykum!", "", `Do'kon: ${shop} (ID ${shopId})`, `FBO ta'minlash № ${num}`, `Ta'minlash sloti: ${sentAt}, qabul qilingan: ${accAt} (${stock})`, "");
+    if (lost.length) {
+      T.push("Qabul qilishda quyidagi tovarlar «yetishmovchilik» deb belgilangan:");
+      lost.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.title}: yuborilgan ${x.sent} dona, qabul qilingan ${x.got} dona, yetishmaydi ${x.sent - x.got} dona. Narxi: ${money(x.price)} × ${x.sent - x.got} = ${money(x.price * (x.sent - x.got))}.`));
+      T.push("", "Biz barcha tovarlarni yuborish dalolatnomasidagi miqdorda to'liq topshirganmiz.", "Iltimos:", "1) Omborda qayta qidirib, topilgan tovarlarni qoldiqqa qo'shing;", `2) Topilmasa, yetishmagan ${lostQty} dona uchun tannarx bo'yicha ${money(lostSum)} kompensatsiya to'lab bering.`);
+    }
+    if (rejected.length) {
+      T.push("", "Quyidagi tovarlar qabul qilinmagan:");
+      rejected.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.sent - x.got} dona, sabab: ${problemUz(x.problems)}.`));
+      T.push("Iltimos, sababini fotosuratlar bilan tasdiqlang va tovarlarni qaytarish (qaytarish talabnomasi) uchun tayyorlang.");
+    }
+    T.push("", "Farq dalolatnomasi va yuborish dalolatnomasini ilova qilaman. Rahmat!");
+  } else {
+    T.push("Здравствуйте!", "", `Магазин: ${shop} (ID ${shopId})`, `Поставка FBO № ${num}`, `Слот поставки: ${sentAt}, принята: ${accAt} (${stock})`, "");
+    if (lost.length) {
+      T.push("При приёмке по следующим товарам зафиксирована недостача:");
+      lost.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.title}: отправлено ${x.sent} шт., принято ${x.got} шт., недостача ${x.sent - x.got} шт. Себестоимость: ${money(x.price).replace("so'm", "сум")} × ${x.sent - x.got} = ${money(x.price * (x.sent - x.got)).replace("so'm", "сум")}.`));
+      T.push("", "Все товары были переданы в полном объёме согласно акту отправки.", "Прошу:", "1) Провести повторный поиск на складе и оприходовать найденные товары;", `2) В случае ненахождения — выплатить компенсацию за ${lostQty} шт. по себестоимости: ${money(lostSum).replace("so'm", "сум")}.`);
+    }
+    if (rejected.length) {
+      T.push("", "Следующие товары не приняты:");
+      rejected.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.sent - x.got} шт., причина: ${x.problems.join(", ") || "не указана"}.`));
+      T.push("Прошу подтвердить причину фотографиями и подготовить товары к возврату.");
+    }
+    T.push("", "Акт расхождений и акт отправки прилагаю. Спасибо!");
+  }
+  return T.join("\n");
+  };
+  return { num, shop, stock, sentAt, accAt, rows, lost, rejected, lostQty, lostSum, appeal };
+}
+
+/** Mini App uchun: nakladnoy tafsiloti va ikki tildagi murojaat matni */
+export async function lostDetailData(env: Env, accId: string, shopId: number, invId: number) {
+  const d = await detailCore(env, accId, shopId, invId);
+  const row = (x: (typeof d.rows)[number]) => ({ ...x, miss: x.sent - x.got, why: problemUz(x.problems) });
+  return { num: d.num, shop: d.shop, stock: d.stock, sentAt: d.sentAt, accAt: d.accAt, lost: d.lost.map(row), rejected: d.rejected.map(row), lostQty: d.lostQty, lostSum: d.lostSum, uz: d.appeal("uz"), ru: d.appeal("ru") };
+}
+
+/** Nakladnoy tafsiloti + Uzum supportiga murojaat matni (uz / ru) */
+export async function lostDetail(env: Env, accId: string, shopId: number, invId: number, mode: LostMode): Promise<LScreen> {
+  const lang: "uz" | "ru" = mode === "ru" ? "ru" : "uz";
+  const { num, shop, stock, sentAt, accAt, rows, lost, rejected, lostQty, lostSum, appeal } = await detailCore(env, accId, shopId, invId);
   const L = [`<b>📄 FBO ta'minlash № ${num}</b>`, `🛍 <b>${escapeHtml(shop)}</b> · 🏭 ${escapeHtml(stock)}`, `🕒 Slot: ${sentAt} · ✅ Qabul qilingan: ${accAt}`, ""];
   if (lost.length) {
     L.push(`🟡 <b>Kam qabul qilingan</b> (yetishmovchilik): <b>${lostQty} dona · ${money(lostSum)}</b>`);
@@ -510,35 +595,7 @@ export async function lostDetail(env: Env, accId: string, shopId: number, invId:
   }
   if (!rows.length) L.push("✅ Bu nakladnoyda farq yo'q.");
 
-  // Murojaat matni
-  const T: string[] = [];
-  if (lang === "uz") {
-    T.push("Assalomu alaykum!", "", `Do'kon: ${shop} (ID ${shopId})`, `FBO ta'minlash № ${num}`, `Ta'minlash sloti: ${sentAt}, qabul qilingan: ${accAt} (${stock})`, "");
-    if (lost.length) {
-      T.push("Qabul qilishda quyidagi tovarlar «yetishmovchilik» deb belgilangan:");
-      lost.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.title}: yuborilgan ${x.sent} dona, qabul qilingan ${x.got} dona, yetishmaydi ${x.sent - x.got} dona. Narxi: ${money(x.price)} × ${x.sent - x.got} = ${money(x.price * (x.sent - x.got))}.`));
-      T.push("", "Biz barcha tovarlarni yuborish dalolatnomasidagi miqdorda to'liq topshirganmiz.", "Iltimos:", "1) Omborda qayta qidirib, topilgan tovarlarni qoldiqqa qo'shing;", `2) Topilmasa, yetishmagan ${lostQty} dona uchun tannarx bo'yicha ${money(lostSum)} kompensatsiya to'lab bering.`);
-    }
-    if (rejected.length) {
-      T.push("", "Quyidagi tovarlar qabul qilinmagan:");
-      rejected.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.sent - x.got} dona, sabab: ${problemUz(x.problems)}.`));
-      T.push("Iltimos, sababini fotosuratlar bilan tasdiqlang va tovarlarni qaytarish (qaytarish talabnomasi) uchun tayyorlang.");
-    }
-    T.push("", "Farq dalolatnomasi va yuborish dalolatnomasini ilova qilaman. Rahmat!");
-  } else {
-    T.push("Здравствуйте!", "", `Магазин: ${shop} (ID ${shopId})`, `Поставка FBO № ${num}`, `Слот поставки: ${sentAt}, принята: ${accAt} (${stock})`, "");
-    if (lost.length) {
-      T.push("При приёмке по следующим товарам зафиксирована недостача:");
-      lost.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.title}: отправлено ${x.sent} шт., принято ${x.got} шт., недостача ${x.sent - x.got} шт. Себестоимость: ${money(x.price).replace("so'm", "сум")} × ${x.sent - x.got} = ${money(x.price * (x.sent - x.got)).replace("so'm", "сум")}.`));
-      T.push("", "Все товары были переданы в полном объёме согласно акту отправки.", "Прошу:", "1) Провести повторный поиск на складе и оприходовать найденные товары;", `2) В случае ненахождения — выплатить компенсацию за ${lostQty} шт. по себестоимости: ${money(lostSum).replace("so'm", "сум")}.`);
-    }
-    if (rejected.length) {
-      T.push("", "Следующие товары не приняты:");
-      rejected.forEach((x, i) => T.push(`${i + 1}) ${x.sku} (SKU ID ${x.skuId}) — ${x.sent - x.got} шт., причина: ${x.problems.join(", ") || "не указана"}.`));
-      T.push("Прошу подтвердить причину фотографиями и подготовить товары к возврату.");
-    }
-    T.push("", "Акт расхождений и акт отправки прилагаю. Спасибо!");
-  }
+  const T = [appeal(lang)];
   if (rows.length && mode === "v") {
     L.push(
       "❓ <b>Avval tekshiring:</b> shu tovarlarni haqiqatan to'liq olib borganmisiz? Yuborish dalolatnomasi va qadoqlash paytidagi hisob bilan solishtiring.",

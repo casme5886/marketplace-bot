@@ -20,6 +20,7 @@ import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } fr
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
 import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
+import { LOST_STEPS, lastLost, lastMonths, lostDetailData, lostProgress, monthLabel, startLostScan } from "./lost";
 import { wbEnabled } from "./wb";
 import { bookings } from "./booklog";
 import { getStats, periodRange, type PeriodKey } from "./stats";
@@ -967,6 +968,27 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/stock/act":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json(await stockApi(env, url.pathname.slice(10), q, body));
+      // 🔎 Yo'qolgan tovarlar (Uzum hisobotlari solishtiriladi)
+      case "/api/lost": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const all = lastMonths(6);
+        const months = (q.get("m") ?? "").split(",").filter((x) => all.includes(x));
+        const sel = months.length ? months : all.slice(0, 3);
+        const prog = await lostProgress(env);
+        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel) });
+      }
+      case "/api/lost/run": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const all = lastMonths(6);
+        const months = (Array.isArray(body.months) ? body.months : []).map(String).filter((x: string) => all.includes(x));
+        if (!months.length) return fail("Kamida bitta oyni tanlang");
+        const started = await startLostScan(env, months);
+        return json({ ok: true, started, msg: started ? "Qidiruv boshlandi" : "Qidiruv allaqachon ketyapti" });
+      }
+      case "/api/lost/detail": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        return json({ ok: true, ...(await lostDetailData(env, String(q.get("acc") ?? ""), Number(q.get("shop")), Number(q.get("inv")))) });
+      }
       case "/api/admin":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json(await adminData(env));

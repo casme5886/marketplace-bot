@@ -305,6 +305,24 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 @media (max-width:420px){.fbar{flex-wrap:wrap}.fbar .grow{flex-basis:100%}.fbar .btn.sm,.fbar .cta{flex:1}}
 .hscroll{cursor:grab}
 .hscroll.drag{cursor:grabbing;scroll-behavior:auto;user-select:none}
+.lstep{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--mute)}
+.lstep i{font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:11.5px;flex:none}
+.lstep.done{color:var(--ink)}
+.lstep.done i{background:#16A34A;color:#fff}
+.lstep.on{color:var(--ink);font-weight:600}
+.lstep.on i{background:var(--acc-soft)}
+.spin.sm{width:14px;height:14px;border-width:2px}
+.lhero{background:linear-gradient(135deg,#E5484D,#C2255C)!important;box-shadow:0 10px 30px -12px rgba(229,72,77,.55)!important}
+.okhero{background:linear-gradient(135deg,#1F9D55,#16A34A)!important;box-shadow:none!important}
+.ltile b{font-size:22px!important}
+.ltile span{font-size:12px!important;line-height:1.3}
+.ltile.red b{color:var(--red)}
+.ltile.amb b{color:var(--amb)}
+.tred{color:var(--red)}
+.tamb{color:var(--amb)}
+.ic.red{background:var(--red-soft);color:var(--red)}
+.qai .ic.red{color:var(--red)}
+.appeal{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5;background:var(--bg);border-radius:14px;padding:12px;margin:0;max-height:38vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -380,6 +398,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     book: '<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
   };
@@ -536,6 +555,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (tab === "ntf") loadNtf();
     if (tab === "stats") loadStats();
     if (tab === "stock") loadStock();
+    if (tab === "lost") loadLost();
     if (tab === "tasks") loadWatches();
     if (tab === "orders" || tab === "home") loadOrders(false);
     if (tab === "home") loadHomeStats(false);
@@ -765,6 +785,130 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var inp = ov.querySelector("#mpq"); if (inp) inp.value = st.q;
     load(ov);
   }
+  /* ---------- 🔎 Yo'qolgan tovarlar ---------- */
+  S.lost = null; S.lostSel = null;
+  var lostT = null;
+  function loadLost() {
+    var sel = S.lostSel ? S.lostSel.join(",") : "";
+    return api("lost?m=" + sel).then(function (j) {
+      S.lost = j; if (!S.lostSel) S.lostSel = j.sel.slice();
+      if (S.tab === "lost") render();
+      clearTimeout(lostT);
+      if (j.prog && !j.prog.err && S.tab === "lost") lostT = setTimeout(loadLost, 2000);
+    }).catch(function (e) { S.lost = { err: e.message }; render(); });
+  }
+  function lostMoney(n) { return money(n); }
+  function vLost() {
+    var h = '<button type="button" class="chip" data-go="home" style="align-self:flex-start">← Asosiy</button>' + header("Yo'qolgan tovarlar", "Uzum hisobotlari solishtirilib, yo'qolgan va sizga qaytmagan tovarlar topiladi");
+    var d = S.lost;
+    if (!d) return h + '<div class="skel" style="height:140px"></div><div class="skel"></div>';
+    if (d.err) return h + '<div class="warn">' + esc(d.err) + "</div>";
+    var running = d.prog && !d.prog.err;
+    // Oylar
+    h += '<div class="lbl">Qaysi oylar tekshirilsin</div><div class="hscroll" data-hs="lostm">' + d.months.map(function (m) {
+      var on = S.lostSel.indexOf(m.ym) >= 0;
+      return '<button type="button" class="chip' + (on ? " on" : "") + '" data-lm="' + m.ym + '" aria-pressed="' + on + '"' + (running ? " disabled" : "") + ">" + esc(m.label) + "</button>";
+    }).join("") + "</div>";
+    if (running) {
+      var p = d.prog, sec = Math.round((Date.now() - p.t0) / 1000);
+      h += '<div class="card col" style="gap:10px"><div class="row" style="gap:12px"><div class="spin"></div><span class="grow"><b>Qidirilmoqda…</b><small>2–5 daqiqa · ' + sec + " soniya o'tdi. Sahifani yopsangiz ham davom etadi.</small></span></div>" +
+        d.steps.map(function (s, i) {
+          var st = i < p.step ? "done" : i === p.step ? "on" : "";
+          return '<div class="lstep ' + st + '"><i>' + (i < p.step ? ic("check", 13) : i === p.step ? '<span class="spin sm"></span>' : i + 1) + "</i><span>" + esc(s.replace(/^\S+\s/, "")) + (i === p.step && p.note ? ' <small class="muted">— ' + esc(p.note) + "</small>" : "") + "</span></div>";
+        }).join("") + "</div>";
+      return h;
+    }
+    if (d.prog && d.prog.err) h += '<div class="warn">Oldingi qidiruvda xato: ' + esc(d.prog.err) + "</div>";
+    h += '<button type="button" class="cta" data-lrun="1"' + (S.lostSel.length ? "" : " disabled") + ">🔎 " + (d.report ? "Qayta qidirish" : "Qidirishni boshlash") + " · " + S.lostSel.length + " oy</button>";
+    var r = d.report;
+    if (!r) {
+      return h + '<div class="card col" style="gap:10px"><b>Nimalar tekshiriladi</b>' +
+        [["🏭", "Uzum omborida yo'qolgan", "Uzum o'zi «yo'qolgan» deb belgilagan qoldiq — kompensatsiya so'raladi"],
+         ["🚚", "FBS: topshirilgan, lekin qabul qilinmagan", "Punktga olib borilgan buyurtmalar soni ↔ Uzum qabul qilgani"],
+         ["📦", "FBO qabulida farq", "Ta'minlashda yuborilgan ↔ omborda qabul qilingan, SKU bo'yicha"],
+         ["💔", "Omborda nuqsonli", "Brak deb belgilangan, sotuvga chiqmaydigan tovarlar"],
+         ["↩️", "Olib ketilmagan qaytarishlar", "Uzum omborida turgan qaytarishlar va pullik saqlash xavfi"]].map(function (x) {
+          return '<div class="row" style="gap:12px;align-items:flex-start"><span style="font-size:22px;line-height:1.2">' + x[0] + '</span><span class="grow"><b style="font-size:14px">' + x[1] + "</b><small>" + x[2] + "</small></span></div>";
+        }).join("") + '<small class="muted">Hozircha Uzum Market bo\'yicha. Ozon va Wildberries keyinroq qo\'shiladi.</small></div>';
+    }
+    var fboLost = r.fbo.filter(function (x) { return !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing/i.test(p); }); });
+    var sum = function (a, f) { return a.reduce(function (t, x) { return t + f(x); }, 0); };
+    var missQ = sum(r.missing, function (x) { return x.qty; }), missS = sum(r.missing, function (x) { return x.qty * x.price; });
+    var fboQ = sum(fboLost, function (x) { return x.sent - x.got; }), fboS = sum(fboLost, function (x) { return (x.sent - x.got) * x.price; });
+    var fbsQ = sum(r.fbs, function (x) { return x.orders - x.accepted; }), fbsS = sum(r.fbs, function (x) { return Math.max(0, x.sum); });
+    var defQ = sum(r.defected, function (x) { return x.qty; }), defS = sum(r.defected, function (x) { return x.qty * x.price; });
+    var paid = r.returns.filter(function (x) { return x.days !== null && x.days <= 0; }).length;
+    var totS = missS + fboS + fbsS, bad = missQ + fboQ + fbsQ;
+    h += '<div class="hero' + (bad ? " lhero" : " okhero") + '"><div class="m">' + esc(r.months.map(function (m) { var x = d.months.filter(function (y) { return y.ym === m; })[0]; return x ? x.label : m; }).join(", ")) + " · " + fmtAgo(r.t) + "</div>" +
+      '<div class="t">' + (bad ? "≈ " + money(totS) : "Yo'qolgan tovar topilmadi") + "</div>" +
+      '<div style="font-size:14px;color:var(--hero-mute);line-height:1.45">' + (bad ? (missQ + fboQ) + " dona tovar va " + fbsQ + " ta FBS buyurtma sizga qaytmagan yoki hisobga olinmagan. Quyida har birini tekshirib, Uzum'dan kompensatsiya so'rang." : "Tanlangan oylarda hamma tovar hisobga olingan.") + "</div></div>";
+    var tile = function (id, n, label, tone) { return '<button type="button" class="tile ltile ' + (n ? tone : "") + '" data-lgo="' + id + '"><b>' + n + "</b><span>" + label + "</span></button>"; };
+    h += '<div class="qa" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + tile("l-miss", missQ, "Omborda yo'qolgan", "red") + tile("l-fbs", fbsQ, "FBS qabul qilinmagan", "red") + tile("l-fbo", fboQ, "FBO farq", "amb") +
+      tile("l-def", defQ, "Nuqsonli", "amb") + tile("l-ret", r.returns.length, "Qaytarish kutmoqda" + (paid ? " · " + paid + " pullik" : ""), paid ? "red" : "amb") + tile("", r.checked.skus, "SKU tekshirildi", "") + "</div>";
+    var sec = function (id, icon, title, sub, body) { return '<div class="col" id="' + id + '" style="gap:8px;scroll-margin-top:12px"><div class="row" style="gap:10px"><span style="font-size:20px">' + icon + '</span><span class="grow"><b style="font-size:16px">' + title + "</b><small>" + sub + "</small></span></div>" + body + "</div>"; };
+    var row = function (a, b, c, d2, tone) { return '<div class="frow"><span class="grow"><b>' + a + "</b><small>" + b + '</small></span><span style="text-align:right;flex:none"><b class="' + (tone || "") + '">' + c + '</b><small style="display:block;color:var(--mute);font-size:12px">' + d2 + "</small></span></div>"; };
+    if (r.missing.length) h += sec("l-miss", "🏭", "Uzum omborida yo'qolgan", "Uzum o'zi belgilagan — kompensatsiya qilinishi kerak · " + money(missS),
+      '<div class="grp">' + r.missing.map(function (x) { return row(esc(x.sku), esc(x.shop) + " · " + esc(x.title), x.qty + " dona", money(x.qty * x.price), "tred"); }).join("") + "</div>" +
+      '<small class="muted">Uzum Seller → Yordam xizmati (chat) orqali SKU va sonini yozib kompensatsiya so\'rang.</small>');
+    if (r.fbs.length) h += sec("l-fbs", "🚚", "FBS: topshirilgan, qabul qilinmagan", "Punktga olib borilgan, lekin Uzum qabul qilmagan buyurtmalar",
+      '<div class="grp">' + r.fbs.map(function (x) { return row("№ " + esc(x.invoice), esc(x.acc) + " · " + esc(x.date) + " · " + x.orders + " ta topshirildi → " + x.accepted + " ta qabul", "−" + (x.orders - x.accepted) + " ta", x.sum > 0 ? money(x.sum) : "", "tred"); }).join("") + "</div>" +
+      '<small class="muted">Topshirish dalolatnomasi (akt) bilan Uzum supportiga murojaat qiling.</small>');
+    if (r.fbo.length) {
+      var byInv = {}, ord = [];
+      r.fbo.forEach(function (x) { var k = x.accId + "|" + x.shopId + "|" + x.invId; if (!byInv[k]) { byInv[k] = []; ord.push(k); } byInv[k].push(x); });
+      h += sec("l-fbo", "📦", "FBO qabulida farq", "Yuborilgan ↔ qabul qilingan. Avval o'zingiz to'liq olib borganingizni tekshiring",
+        ord.map(function (k) {
+          var it = byInv[k], f = it[0];
+          var q = sum(it, function (x) { return x.sent - x.got; }), s2 = sum(it, function (x) { return (x.sent - x.got) * x.price; });
+          return '<div class="card col" style="gap:8px"><div class="row" style="justify-content:space-between;gap:8px"><span class="grow"><b>№ ' + esc(f.invoice) + "</b><small>" + esc(f.shop) + " · " + esc(f.date) + '</small></span><span class="dpill late">−' + q + " dona</span></div>" +
+            it.map(function (x) { var lost = !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing/i.test(p); }); return '<div class="row" style="gap:8px;font-size:13px;align-items:flex-start"><span>' + (lost ? "🟡" : "🟠") + '</span><span class="grow" style="min-width:0"><b style="font-size:13px">' + esc(x.sku) + '</b><small class="muted" style="display:block">' + x.sent + " yuborildi → " + x.got + " qabul" + (lost ? "" : " · " + esc(x.problems.join(", "))) + '</small></span><b style="font-size:13px;white-space:nowrap">' + money((x.sent - x.got) * x.price) + "</b></div>"; }).join("") +
+            '<button type="button" class="btn dark" data-ldet="' + esc(k) + '" style="min-height:40px">Tekshirish va murojaat matni</button></div>';
+        }).join(""));
+    }
+    if (r.defected.length) h += sec("l-def", "💔", "Omborda nuqsonli", "Sotuvga chiqmaydi — qaytarib oling yoki Uzum aybi bo'lsa murojaat qiling · " + money(defS),
+      '<div class="grp">' + r.defected.map(function (x) { return row(esc(x.sku), esc(x.shop) + " · " + esc(x.title), x.qty + " dona", money(x.qty * x.price), "tamb"); }).join("") + "</div>");
+    if (r.returns.length) h += sec("l-ret", "↩️", "Olib ketilmagan qaytarishlar", "Uzum omborida turibdi — vaqtida olib ketmasangiz pullik saqlash boshlanadi",
+      '<div class="grp">' + r.returns.map(function (x) { var pd = x.days !== null && x.days <= 0; return row("№ " + esc(x.id) + " · " + esc(x.type), esc(x.shop) + (x.slot ? " · 🕒 vaqt band" : " · vaqt tanlanmagan"), pd ? "Pullik" : x.days !== null ? x.days + " kun" : "—", pd ? "saqlash boshlangan" : "bepul qoldi", pd ? "tred" : "tamb"); }).join("") + "</div>" +
+      '<button type="button" class="btn" data-go="new" style="align-self:flex-start">↩️ Qaytarishga vaqt tanlash</button>');
+    var c = r.checked;
+    h += '<small class="muted" style="text-align:center">Tekshirildi: ' + c.shops + " do'kon · " + c.skus + " SKU · " + c.invoices + " FBO · " + c.fbsInvoices + " FBS ta'minlash · " + c.returns + " qaytarish</small>";
+    if (r.errs.length) h += '<div class="warn" style="font-size:12px">' + r.errs.slice(0, 4).map(esc).join("<br>") + "</div>";
+    return h;
+  }
+  function lostDetailSheet(k) {
+    var p = k.split("|"), st = { d: null, lang: "uz" };
+    function body() {
+      var d = st.d;
+      var h = '<div class="row" style="justify-content:space-between"><b style="font-size:16px">FBO ta\'minlash' + (d ? " № " + esc(d.num) : "") + '</b><button type="button" class="chip" data-close="1">Yopish</button></div>';
+      if (!d) return h + '<div class="skel"></div>';
+      if (d.err) return h + '<div class="warn">' + esc(d.err) + "</div>";
+      h += '<small class="muted">' + esc(d.shop) + " · " + esc(d.stock) + " · slot " + esc(d.sentAt) + " · qabul " + esc(d.accAt) + "</small>";
+      if (d.lost.length) h += '<div class="card col" style="gap:6px;box-shadow:none;background:var(--amb-soft)"><b>Kam qabul qilingan: ' + d.lostQty + " dona · " + money(d.lostSum) + "</b>" + d.lost.map(function (x) { return "<small>• " + esc(x.sku) + " — " + x.sent + " yuborildi, " + x.got + " qabul, <b>" + x.miss + " kam</b> · " + money(x.miss * x.price) + "</small>"; }).join("") + "</div>";
+      if (d.rejected.length) h += '<div class="card col" style="gap:6px;box-shadow:none;background:var(--soft)"><b>Qabul qilinmagan (omborda turibdi)</b>' + d.rejected.map(function (x) { return "<small>• " + esc(x.sku) + " — " + x.miss + " dona · " + esc(x.why) + "</small>"; }).join("") + "</div>";
+      h += '<div class="warn" style="font-size:13px">❓ Avval tekshiring: shu tovarlarni haqiqatan to\'liq olib borganmisiz? Kam olib borgan bo\'lsangiz — murojaat qilmang.</div>';
+      h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-ll="uz" class="' + (st.lang === "uz" ? "on" : "") + '">🇺🇿 O\'zbekcha</button><button type="button" data-ll="ru" class="' + (st.lang === "ru" ? "on" : "") + '">🇷🇺 Ruscha</button></div>';
+      h += '<pre class="appeal" data-notr>' + esc(d[st.lang]) + "</pre>";
+      h += '<button type="button" class="cta" data-lcopy="1">📋 Murojaat matnini nusxalash</button><small class="muted">Uzum Seller → Yordam xizmati (chat)ga yuboring. Kabinetdagi shu nakladnoydan «Farq dalolatnomasi» va «Yuborish dalolatnomasi»ni ilova qiling.</small>';
+      return h;
+    }
+    var ov = skSheet(body(), function (dd, b, ov2) {
+      if (dd.ll) { st.lang = dd.ll; ov2.querySelector(".sheet").innerHTML = body(); return; }
+      if (dd.lcopy && st.d) { try { navigator.clipboard.writeText(st.d[st.lang]).then(function () { toast("Nusxalandi"); }); } catch (e) { toast("Nusxalab bo'lmadi"); } }
+    });
+    api("lost/detail?" + new URLSearchParams({ acc: p[0], shop: p[1], inv: p[2] }).toString()).then(function (j) { st.d = j; var el = ov.querySelector(".sheet"); if (el) el.innerHTML = body(); })
+      .catch(function (e) { st.d = { err: e.message }; var el = ov.querySelector(".sheet"); if (el) el.innerHTML = body(); });
+  }
+  function lostClick(d, b) {
+    if (d.lm) { var i = S.lostSel.indexOf(d.lm); if (i >= 0) S.lostSel.splice(i, 1); else S.lostSel.push(d.lm); S.lostSel.sort().reverse(); S.lost.report = null; render(); loadLost(); return true; }
+    if (d.lrun) {
+      b.disabled = true;
+      api("lost/run", { months: S.lostSel }).then(function (j) { toast(j.msg); loadLost(); }).catch(function (e) { toast(e.message); b.disabled = false; });
+      return true;
+    }
+    if (d.lgo !== undefined) { var el = d.lgo && document.getElementById(d.lgo); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); return true; }
+    if (d.ldet) { lostDetailSheet(d.ldet); return true; }
+    return false;
+  }
   /* ---------- 🧩 Moslashtirish ustasi ---------- */
   S.mt = null;
   function mtOpen(mode) {
@@ -897,7 +1041,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
-    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     [].forEach.call(M.querySelectorAll(".hscroll[data-hs]"), function (sc) { HSL[sc.getAttribute("data-hs")] = sc.scrollLeft; });
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
     // Gorizontal qatorlar o'z joyida qoladi; tanlangani ko'rinmay qolgan bo'lsagina suriladi
@@ -1006,7 +1150,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       ["", "pin", "FBS topshirish", "Punkt va vaqt", "amb", 'data-kind2="fbs"'],
       ["stats", "chart", "Statistika", "Sotuv va top", "", ""]
     ];
-    if (me.owner) qa.push(["stock", "box", "FBS ombor", "Merko qoldig'i", "", ""]);
+    if (me.owner) qa.push(["stock", "box", "FBS ombor", "Merko qoldig'i", "", ""], ["lost", "search", "Yo'qolgan tovarlar", "Qaytmagan tovarni topish", "red", ""], ["help", "book", "Qo'llanma", "Ulash va imkoniyatlar", "", ""]);
     else if (!me.staff && !(me.mp.oz && me.mp.wb)) qa.push(["profile", "link", "Ozon / WB ulash", "Buyurtmalar shu yerda", "", ""]);
     h += '<div class="col"><div class="lbl">Tezkor amallar</div><div class="qa">' + qa.map(function (x) {
       return '<button type="button" class="tile qai" ' + (x[0] ? 'data-go="' + x[0] + '"' : x[5]) + '><span class="ic' + (x[4] ? " " + x[4] : "") + '">' + ic(x[1]) + "</span><b>" + x[2] + "</b><span>" + x[3] + "</span></button>";
@@ -2182,6 +2326,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.nkind) { S.nw.kind = d.nkind; S.nw.inv = null; if (S.nw.shop) pickShop(S.nw.shop); else render(); return; }
     if (d.kind2) { S.kind = "fbs"; F.step = "orders"; return go("new"); }
     if (fbsClick(d, b)) return;
+    if (lostClick(d, b)) return;
     if (matchClick(d, b)) return;
     if (stockClick(d, b)) return;
     if (d.go) { if (d.tt) S.tasksTab = d.tt; if (d.om) S.ordMp = d.om; if (d.otab) { S.ordTab = d.otab; if (!d.om) S.ordMp = "all"; } return go(d.go); }
@@ -2331,7 +2476,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     loadHomeStats(false);
     loadNtf();
     var hs = (location.hash || "").slice(1);
-    if (["new", "tasks", "orders", "profile", "ntf", "admin", "stock"].indexOf(hs) >= 0) go(hs);
+    if (["new", "tasks", "orders", "profile", "ntf", "admin", "stock", "lost"].indexOf(hs) >= 0) go(hs);
   });
   setInterval(function () { if (!document.hidden && S.tab === "tasks" && !S.edit) loadWatches(); }, 20000);
   // 🔄 Buyurtmalar har 60 s yangilanadi; yangi buyurtma kelsa — tebranish va xabar
