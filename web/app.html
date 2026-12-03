@@ -273,6 +273,34 @@ nav button.on{background:var(--acc-soft);color:var(--acc)}
 html[data-theme=dark] .pc.hi{background:#14381F;color:#4ADE80}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--soft);border-top-color:var(--acc);animation:sp 0.8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.fsteps{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.fsteps span,.fsteps button{display:flex;align-items:center;gap:6px;white-space:nowrap;border:0;background:none;padding:0;font:inherit;color:inherit}
+.fsteps i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:11.5px}
+.fsteps .on{color:var(--ink)}
+.fsteps .on i{background:var(--acc);color:#fff}
+.fsteps .done i{background:#16A34A;color:#fff}
+.fsteps em{flex:1;height:2px;background:var(--line);border-radius:1px;min-width:12px}
+.lnk{border:0;background:none;padding:0;color:var(--acc);font-size:13px;font-weight:600}
+.hscroll{display:flex;gap:8px;overflow-x:auto;margin:-2px -16px 0;padding:2px 16px 4px;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll .chip{flex:none;min-height:38px;font-size:13.5px;box-shadow:var(--sh);border-color:transparent}
+.hscroll .chip.on .tcnt{background:rgba(255,255,255,.25);color:#fff}
+.ghead{font-size:12px;font-weight:600;color:var(--mute);padding-left:4px}
+.frow{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left}
+.frow:last-child{border-bottom:0}
+.frow.on{background:var(--acc-soft)}
+.frow .grow b{font-size:14px;line-height:1.3;font-weight:600}
+.frow .grow small{font-size:12px;color:var(--mute);line-height:1.35}
+.fpick{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:none;padding:0;text-align:left}
+.ck{width:22px;height:22px;border-radius:7px;border:2px solid #C7C7CC;flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+.on>.ck,.on .ck{background:var(--acc);border-color:var(--acc)}
+.tbtn{flex:none;border:0;border-radius:10px;padding:7px 11px;background:#DCFCE7;color:#15803D;font-weight:700;font-size:12.5px}
+html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
+.fbar{position:sticky;bottom:92px;z-index:3;display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-radius:20px;background:color-mix(in srgb,var(--card) 94%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 1px 2px rgba(0,0,0,.05),0 10px 30px -8px rgba(0,0,0,.2)}
+.fbar .grow b{font-size:14.5px}
+.fbar .grow small{font-size:12px;color:var(--mute)}
+.fbar .cta{width:auto;min-height:46px;padding:0 18px;font-size:15px;flex:none}
+.fbar .btn.sm{min-height:46px}
 </style>
 </head>
 <body>
@@ -1109,6 +1137,24 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     api("fbs/split", { acc: F.acc, pts: chosenAll(), parts: F.parts, minPart: F.minPart }).then(function (j) { F.plan = j; render(); }).catch(function (e) { F.plan = { err: e.message }; render(); });
   }
   function back(step) { return '<button type="button" class="chip" data-fstep="' + step + '" style="align-self:flex-start">← Orqaga</button>'; }
+  function fbsSteps(cur) {
+    var st = [["orders", "Buyurtmalar"], ["points", "Joy"], ["time", "Vaqt"]];
+    var ci = cur === "orders" ? 0 : cur === "points" ? 1 : 2;
+    return '<div class="fsteps">' + st.map(function (s, i) {
+      var tag = i < ci ? "button" : "span";
+      return "<" + tag + (i < ci ? ' type="button" data-fstep="' + (i === 0 ? "orders" : "points") + '"' : "") + ' class="' + (i < ci ? "done" : i === ci ? "on" : "") + '"><i>' + (i < ci ? "✓" : i + 1) + "</i>" + s[1] + "</" + tag + ">";
+    }).join('<em></em>') + "</div>";
+  }
+  function shortAddr(x) {
+    var parts = String(x.address || "").split(/,\s*/);
+    var drop = [x.region, x.district].filter(Boolean).map(function (s) { return s.toLowerCase().replace(/[^a-zа-я0-9ʻ'‘ʼ]+/g, ""); });
+    var rest = parts.filter(function (p, i) {
+      var t = p.toLowerCase().replace(/[^a-zа-я0-9ʻ'‘ʼ]+/g, "");
+      if (i === 0 && /^(toshkent|тошкент|ташкент)sh|sh\.?$|shahri$|viloyati$/.test(t)) return false;
+      return !drop.some(function (dd) { return dd && (dd === t || dd.indexOf(t) === 0 || t.indexOf(dd) === 0); });
+    });
+    return rest.length ? rest.join(", ") : x.address;
+  }
   function vFbs() {
     var h = "";
     if (!F.accounts) { fbsInit(); return '<div class="skel"></div>'; }
@@ -1125,55 +1171,64 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
           '<span class="muted">' + esc(w.label) + " · " + w.points + " ta joy · " + w.orders + " ta buyurtma<br>" + esc(w.when) + '</span><button type="button" class="btn" data-go="tasks" style="align-self:flex-start">Vazifalarda ko\'rish</button></div>';
       }
       var os = F.st.orders;
-      h += '<div class="col"><div class="row" style="justify-content:space-between"><div class="lbl">Yig\'ishdagi buyurtmalar · ' + os.length + "</div>" +
-        (os.length > 1 ? '<button type="button" data-fall="1" style="border:0;background:none;padding:0;color:var(--acc);font-size:13px;font-weight:600">' + (F.sel.length === os.length ? "Hech biri" : "Hammasi") + "</button>" : "") + "</div>";
-      if (!os.length) return h + '<div class="empty">Yig\'ishdagi buyurtma yo\'q. Avval «Buyurtma» bo\'limida yangilarini yig\'ishga o\'tkazing.</div></div>';
-      h += os.map(function (o) {
-        var on = F.sel.indexOf(o.id) >= 0;
-        return '<button type="button" class="opt' + (on ? " on" : "") + '" data-ford="' + o.id + '" aria-pressed="' + on + '"><span class="radio" style="border-radius:6px"></span><span class="grow"><b>№ ' + o.id + " · " + esc(o.shop) + "</b><small>" +
-          o.items.map(function (it) { return esc(it.name) + " × " + it.qty; }).join(", ") + (o.deadline ? " · " + esc(fmtDue(o.deadline)) : "") + "</small></span></button>";
+      h += fbsSteps("orders");
+      if (!os.length) return h + '<div class="empty">Yig\'ishdagi buyurtma yo\'q. Avval «Buyurtmalar» bo\'limida yangilarini yig\'ishga o\'tkazing.</div>';
+      h += '<div class="row" style="justify-content:space-between"><div class="lbl">Yig\'ishdagi buyurtmalar · ' + os.length + "</div>" +
+        (os.length > 1 ? '<button type="button" data-fall="1" class="lnk">' + (F.sel.length === os.length ? "Hech biri" : "Hammasini belgilash") + "</button>" : "") + "</div>";
+      h += '<div class="grp">' + os.map(function (o) {
+        var on = F.sel.indexOf(o.id) >= 0, di = dueInfo(o.deadline);
+        return '<button type="button" class="frow' + (on ? " on" : "") + '" data-ford="' + o.id + '" aria-pressed="' + on + '"><span class="ck">' + (on ? ic("check", 14) : "") + '</span><span class="grow"><b>№ ' + o.id + ' <span class="muted" style="font-weight:500">· ' + esc(o.shop) + "</span></b><small>" +
+          o.items.map(function (it) { return esc(it.name) + " × " + it.qty; }).join(", ") + "</small></span>" + (o.deadline ? '<span class="dpill ' + di.cls + '">' + esc(fmtDue(o.deadline)) + "</span>" : "") + "</button>";
       }).join("") + "</div>";
-      h += '<button type="button" class="cta" data-fstep="points"' + (F.sel.length ? "" : " disabled") + ">Topshirish joyini tanlash · " + F.sel.length + " ta</button>";
+      h += '<div class="fbar"><span class="grow"><b>' + F.sel.length + " ta buyurtma</b><small>tanlandi</small></span>" +
+        '<button type="button" class="cta" data-fstep="points"' + (F.sel.length ? "" : " disabled") + ">Joy tanlash →</button></div>";
       return h;
     }
     if (F.step === "points") {
-      h += back("orders");
-      if (!F.pts) return h + '<div class="muted">Topshirish joylari yuklanmoqda…</div><div class="skel"></div><div class="skel"></div>';
+      h += fbsSteps("points");
+      if (!F.pts) return h + '<div class="card col" style="gap:8px;align-items:center;padding:24px"><div class="spin"></div><small class="muted">Topshirish joylari yuklanmoqda…</small></div>';
       var okN = F.pts.filter(function (x) { return x.ok; }).length;
-      h += '<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-fok="1" class="' + (F.onlyOk ? "on" : "") + '">Topshirsa bo\'ladigan · ' + okN + '</button><button type="button" data-fok="0" class="' + (!F.onlyOk ? "on" : "") + '">Barcha joylar · ' + F.pts.length + "</button></div>";
-      if (!F.onlyOk) h += '<div class="muted">Barcha joylar — avto bron uchun: joy chiqishi bilan bot o\'zi band qiladi.</div>';
+      h += '<div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-fok="1" class="' + (F.onlyOk ? "on" : "") + '">Hozir topshirsa bo\'ladi <span class="tcnt' + (okN ? " has" : "") + '">' + okN + '</span></button><button type="button" data-fok="0" class="' + (!F.onlyOk ? "on" : "") + '">Barcha joylar <span class="tcnt">' + F.pts.length + "</span></button></div>";
+      h += '<small class="muted" style="margin-top:-6px">' + (F.onlyOk ? "Bugun-ertaga bo'sh vaqti bor joylar. Joyni bosib vaqtini tanlaysiz." : "Hozir bo'sh joyi yo'qlari ham — avto bron uchun: joy chiqishi bilan bot o'zi band qiladi.") + "</small>";
       var vis = visPts();
-      if (!vis.length) return h + '<div class="empty">Hozir topshirsa bo\'ladigan joy yo\'q. «Barcha joylar»dan tanlab avto bron yoqing.</div>';
+      if (!vis.length) return h + '<div class="empty">Hozir topshirsa bo\'ladigan joy yo\'q.<br>«Barcha joylar»dan tanlab avto bron yoqing.</div>';
       var rc = {};
       vis.forEach(function (x) { rc[x.region] = (rc[x.region] || 0) + 1; });
-      h += '<div class="col"><div class="lbl">Shahar / viloyat</div><div class="chips">' + F.regions.filter(function (r) { return rc[r]; }).map(function (r) {
-        return '<button type="button" class="chip' + (F.region === r ? " on" : "") + '" data-freg="' + esc(r) + '">' + esc(r) + ' <span style="opacity:.7">' + rc[r] + "</span></button>";
-      }).join("") + "</div></div>";
-      if (!F.region) return h;
+      h += '<div class="lbl">Shahar / viloyat</div><div class="hscroll">' + F.regions.filter(function (r) { return rc[r]; }).map(function (r) {
+        return '<button type="button" class="chip' + (F.region === r ? " on" : "") + '" data-freg="' + esc(r) + '">' + esc(r) + ' <span class="tcnt' + (F.region === r ? " has" : "") + '">' + rc[r] + "</span></button>";
+      }).join("") + "</div>";
+      if (!F.region) return h + '<div class="card col" style="align-items:center;text-align:center;gap:6px;padding:22px"><span class="ic">' + ic("pin") + '</span><b>Shahar yoki viloyatni tanlang</b><small class="muted">Keyin tuman va aniq joyni belgilaysiz</small></div>';
       var inR = vis.filter(function (x) { return x.region === F.region; });
       var dc = {};
       inR.forEach(function (x) { if (x.district) dc[x.district] = (dc[x.district] || 0) + 1; });
       var dn = Object.keys(dc).sort();
-      if (dn.length > 1) h += '<div class="col"><div class="lbl">Tumanlar (bir nechtasini belgilang)</div><div class="chips">' + dn.map(function (d) {
+      if (dn.length > 1) h += '<div class="lbl">Tuman <span style="font-weight:500">· bir nechtasini tanlash mumkin</span></div><div class="hscroll">' +
+        '<button type="button" class="chip' + (!F.dists.length ? " on" : "") + '" data-fdall="1">Hammasi <span class="tcnt' + (!F.dists.length ? " has" : "") + '">' + inR.length + "</span></button>" + dn.map(function (d) {
         var on = F.dists.indexOf(d) >= 0;
-        return '<button type="button" class="chip' + (on ? " on" : "") + '" data-fdist="' + esc(d) + '" aria-pressed="' + on + '">' + esc(d) + ' <span style="opacity:.7">' + dc[d] + "</span></button>";
-      }).join("") + "</div></div>";
+        return '<button type="button" class="chip' + (on ? " on" : "") + '" data-fdist="' + esc(d) + '" aria-pressed="' + on + '">' + esc(d.replace(/ tumani$/, "")) + ' <span class="tcnt' + (on ? " has" : "") + '">' + dc[d] + "</span></button>";
+      }).join("") + "</div>";
       var list = inR.filter(inSel);
-      h += '<div class="col"><div class="lbl">Joylar · ' + list.length + (F.picked.length ? " · belgilandi " + F.picked.length : "") + "</div>" + list.slice(0, 60).map(function (x) {
-        var on = F.picked.indexOf(x.i) >= 0;
-        return '<div class="card col" style="gap:8px;padding:12px' + (on ? ";border-color:var(--acc)" : "") + '"><button type="button" class="row" data-fpick="' + x.i + '" aria-pressed="' + on + '" style="border:0;background:none;padding:0;text-align:left;align-items:flex-start">' +
-          '<span class="radio" style="border-radius:6px;margin-top:2px' + (on ? ";border:6px solid var(--acc)" : "") + '"></span><span class="grow"><b style="font-size:14px">' + (x.last ? "⭐ " : "") + esc(x.address) + "</b><small>" + esc(x.type) + (x.hours ? " · " + esc(x.hours) : "") + (x.ok ? ' · <span style="color:var(--acc-ink);font-weight:600">mos</span>' : "") + "</small></span></button>" +
-          (x.ok ? '<button type="button" class="btn" data-fslots="' + x.i + '" style="align-self:flex-start;min-height:38px">Bo\'sh vaqtlarni ko\'rish</button>' : "") + "</div>";
-      }).join("") + (list.length > 60 ? '<div class="muted">… yana ' + (list.length - 60) + " ta — tumanni tanlang</div>" : "") + "</div>";
-      var ch = chosenPts(), ca = chosenAll();
-      h += '<div class="grid2" style="gap:8px"><button type="button" class="cta" data-fstep="auto"' + (ch.length || (F.split && ca.length) ? "" : " disabled") + ' style="min-height:52px">⚡ Avto bron · ' + (F.split ? ca.length : ch.length) + ' ta joy</button>' +
-        '<button type="button" class="btn dark" data-fsplit="1"' + (ca.length && F.sel.length > 1 && districtReady() ? "" : " disabled") + ' style="min-height:52px">✂️ Bo\'lib topshirish</button></div>' +
-        (F.sel.length > 1 ? '<small class="muted">' + (districtReady() ? "Bo\'lib topshirish — bitta joy " + F.sel.length + " ta buyurtmani qabul qilmasa, faqat shu tumanning o\'zidagi joylarga taqsimlaydi (avval yaqinlariga)." : "Bo\'lib topshirish uchun avval tumanni tanlang.") + "</small>" : "");
+      list.sort(function (a, b) { return (b.last ? 1 : 0) - (a.last ? 1 : 0) || (b.ok ? 1 : 0) - (a.ok ? 1 : 0); });
+      var groups = {}, order = [];
+      list.slice(0, 80).forEach(function (x) { var g = x.district || F.region; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(x); });
+      h += '<div class="row" style="justify-content:space-between"><div class="lbl">Joylar · ' + list.length + "</div>" + (F.picked.length ? '<button type="button" class="lnk" data-fclr="1">Belgilashni tozalash</button>' : "") + "</div>";
+      h += order.map(function (g) {
+        return '<div class="col" style="gap:6px">' + (order.length > 1 ? '<small class="ghead">' + esc(g) + " · " + groups[g].length + "</small>" : "") + '<div class="grp">' + groups[g].map(function (x) {
+          var on = F.picked.indexOf(x.i) >= 0;
+          return '<div class="frow' + (on ? " on" : "") + '"><button type="button" class="fpick" data-fpick="' + x.i + '" aria-pressed="' + on + '"><span class="ck">' + (on ? ic("check", 14) : "") + '</span><span class="grow"><b>' + (x.last ? "⭐ " : "") + esc(shortAddr(x)) + "</b><small>" + esc(x.type) + (x.hours ? " · " + esc(x.hours) : "") + "</small></span></button>" +
+            (x.ok ? '<button type="button" class="tbtn" data-fslots="' + x.i + '">Vaqtlar</button>' : "") + "</div>";
+        }).join("") + "</div></div>";
+      }).join("") + (list.length > 80 ? '<div class="muted" style="text-align:center;font-size:13px">… yana ' + (list.length - 80) + " ta — tumanni tanlang</div>" : "");
+      var ch = chosenPts(), ca = chosenAll(), canSplit = ca.length && F.sel.length > 1 && districtReady();
+      h += '<div class="fbar"><span class="grow"><b>' + (F.picked.length ? F.picked.length + " ta joy belgilandi" : (F.split ? ca.length : ch.length) + " ta joy") + "</b><small>" + F.sel.length + " ta buyurtma" + (F.picked.length ? "" : " · " + esc(F.dists.length ? F.dists.length + " ta tuman" : F.region)) + "</small></span>" +
+        (F.sel.length > 1 ? '<button type="button" class="btn sm" data-fsplit="1"' + (canSplit ? "" : " disabled") + ' title="' + (districtReady() ? "Bir nechta joyga bo'lib topshirish" : "Avval tumanni tanlang") + '">✂️ Bo\'lish</button>' : "") +
+        '<button type="button" class="cta" data-fstep="auto"' + (ch.length || (F.split && ca.length) ? "" : " disabled") + ">⚡ Avto bron</button></div>";
+      if (F.sel.length > 1 && !districtReady()) h += '<small class="muted" style="text-align:center">✂️ Bo\'lib topshirish uchun tumanni tanlang</small>';
       return h;
     }
     if (F.step === "slots") {
       var pt = (F.pts || [])[F.p] || {};
-      h += back("points") + '<div class="card col" style="gap:4px"><b style="font-size:14px">' + esc(pt.address) + '</b><small class="muted">' + esc(pt.type) + (pt.hours ? " · " + esc(pt.hours) : "") + "</small></div>";
+      h += fbsSteps("time") + '<div class="card col" style="gap:4px"><b style="font-size:14px">' + esc(pt.address) + '</b><small class="muted">' + esc(pt.type) + (pt.hours ? " · " + esc(pt.hours) : "") + "</small></div>";
       if (!F.slots) return h + '<div class="skel"></div>';
       if (!F.slots.length) return h + '<div class="empty">Bu joyda hozir bo\'sh vaqt yo\'q.</div><button type="button" class="cta" data-fauto1="' + F.p + '">⚡ Shu joyda vaqt chiqsa — avto bron</button>';
       h += '<div class="lbl">Topshirish vaqtini tanlang · ' + F.sel.length + " ta buyurtma</div>" + F.slots.map(function (sl) {
@@ -1182,7 +1237,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       return h;
     }
     if (F.step === "split") {
-      h += back("points");
+      h += fbsSteps("time");
       h += partsChips();
       var pl = F.plan;
       if (!pl) return h + '<div class="muted">Joylarning sig\'imi tekshirilmoqda… (' + chosenAll().length + ' ta joy)</div><div class="skel"></div><div class="skel"></div>';
@@ -1201,7 +1256,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
     if (F.step === "auto") {
       var n = (F.split && F.auto ? chosenAll() : chosenPts()).length;
-      h += back("points") + '<div class="card col" style="gap:4px"><b style="font-size:15px">⚡ Avto bron · ' + n + " ta joy</b><small class=\"muted\">" + esc(autoLabel()) + " · " + F.sel.length + " ta buyurtma</small></div>";
+      h += fbsSteps("time") + '<div class="card col" style="gap:4px"><b style="font-size:15px">⚡ Avto bron · ' + n + " ta joy</b><small class=\"muted\">" + esc(autoLabel()) + " · " + F.sel.length + " ta buyurtma</small></div>";
       h += '<div class="col"><div class="lbl">Kunlar</div><div class="chips">' + F.days.map(function (d) {
         var on = F.adays.indexOf(d.ymd) >= 0;
         return '<button type="button" class="chip' + (on ? " on" : "") + '" data-fday="' + d.ymd + '" aria-pressed="' + on + '">' + (d.wd ? d.wd + " · " : "") + esc(d.label) + "</button>";
@@ -1227,6 +1282,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   }
   function fbsClick(d, b) {
     if (d.facc) { fbsAcc(d.facc); return true; }
+    if (d.fdall) { F.dists = []; F.picked = []; render(); return true; }
+    if (d.fclr) { F.picked = []; render(); return true; }
     if (d.fall) { F.sel = F.sel.length === F.st.orders.length ? [] : F.st.orders.map(function (o) { return o.id; }); render(); return true; }
     if (d.ford) { var id = Number(d.ford), i = F.sel.indexOf(id); if (i >= 0) F.sel.splice(i, 1); else F.sel.push(id); render(); return true; }
     if (d.fstep) {
