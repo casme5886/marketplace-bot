@@ -261,6 +261,18 @@ nav button.on{background:var(--acc-soft);color:var(--acc)}
 .skhelp summary{cursor:pointer;list-style:none}
 .skhelp summary::-webkit-details-marker{display:none}
 .skhelp ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.5;color:var(--mute)}
+.mtopt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--card)}
+.mtopt.top{border-color:var(--acc)}
+.mtopt .grow b{font-size:14px;line-height:1.3;font-weight:600}
+.mtopt .grow small{font-size:12px;color:var(--mute)}
+.mtopt:active{background:var(--acc-soft)}
+.pc{flex:none;font-weight:800;font-size:13px;padding:4px 8px;border-radius:9px}
+.pc.hi{background:#DCFCE7;color:#15803D}
+.pc.md{background:var(--amb-soft);color:var(--amb)}
+.pc.lo{background:var(--soft);color:var(--mute)}
+html[data-theme=dark] .pc.hi{background:#14381F;color:#4ADE80}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--soft);border-top-color:var(--acc);animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -544,7 +556,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       };
       h += '<div class="card col" style="gap:4px"><b style="font-size:16px;margin-bottom:4px">Ishga tushirish — 3 qadam</b>' +
         step(1, s1, "Merko omborini ulash", mk ? (mk.wh ? "Ombor: " + esc(mk.whName || "") : "Qaysi ombordan qoldiq olinishini tanlang") : "Merko → Sozlamalar → Ilovalar → MarketHub", mk ? '<button type="button" class="btn dark sm" data-sk="mwh">Tanlash</button>' : "") +
-        step(2, s2, "Mahsulotlarni bog'lash", mk ? linkedM + " / " + items.length + " ta mahsulot Merko'ga bog'langan" : items.length + " ta mahsulot", mk && mk.wh ? '<button type="button" class="btn dark sm" data-sk="mauto">Avto</button>' : !mk && !items.length ? '<button type="button" class="btn dark sm" data-sk="bulk">Yaratish</button>' : "") +
+        step(2, s2, "Mahsulotlarni bog'lash", mk ? linkedM + " / " + items.length + " ta mahsulot Merko'ga bog'langan" : items.length + " ta mahsulot", mk && mk.wh ? '<button type="button" class="btn dark sm" data-mtopen="merko">Boshlash</button>' : !mk && !items.length ? '<button type="button" class="btn dark sm" data-sk="bulk">Yaratish</button>' : "") +
         step(3, s3, "Sinxronlashni yoqish", "Shundan keyin marketlardagi qoldiq o'zgaradi", '<button type="button" class="btn dark sm" data-sk="toggle"' + (s2 ? "" : " disabled") + ">Yoqish</button>") +
         "</div>";
     }
@@ -559,7 +571,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     h += '<div class="card col" style="gap:10px"><b style="font-size:14px">Marketdagi kartochkalar</b>' + ["uz", "oz", "wb"].filter(function (m) { return k.total[m]; }).map(function (m) {
       var done = k.total[m] - k.free[m], p = Math.round((done / Math.max(1, k.total[m])) * 100);
       return '<div class="prg"><span class="row" style="justify-content:space-between"><span class="row" style="gap:8px">' + mark(m === "uz" ? "uzum" : m === "oz" ? "ozon" : "wb", 22) + "<b>" + MPL[m] + '</b></span><small><b>' + done + "</b> / " + k.total[m] + " bog'langan</small></span><i><em style=\"width:" + p + '%"></em></i></div>';
-    }).join("") + (!mk ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (k.free.uz ? '<button type="button" class="btn dark sm" data-sk="bulk">➕ Uzum kartochkalaridan yaratish</button>' : "") + '<button type="button" class="btn sm" data-sk="new">➕ Bitta qo\'shish</button></div>' : "") + "</div>";
+    }).join("") + '<div class="row" style="gap:8px;flex-wrap:wrap">' + (mk && mk.wh ? '<button type="button" class="btn dark sm" data-mtopen="merko">🧩 Merko bilan moslashtirish</button><button type="button" class="btn sm" data-sk="mauto">Shtrix-kod bo\'yicha avto</button>' : "") +
+      (k.free.oz ? '<button type="button" class="btn sm" data-mtopen="oz">🧩 Ozon kartochkalari</button>' : "") + (k.free.wb ? '<button type="button" class="btn sm" data-mtopen="wb">🧩 WB kartochkalari</button>' : "") + "</div>" + (!mk ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (k.free.uz ? '<button type="button" class="btn dark sm" data-sk="bulk">➕ Uzum kartochkalaridan yaratish</button>' : "") + '<button type="button" class="btn sm" data-sk="new">➕ Bitta qo\'shish</button></div>' : "") + "</div>";
     if (!items.length) return h + '<div class="empty">Hali mahsulot yo\'q.<br>Uzum kartochkalaridan yarating, keyin Ozon va WB kartochkasini bog\'lang.</div>';
     // 4) Filtr va qidiruv
     var unl = mk ? items.filter(function (m) { return !m.merko; }).length : 0;
@@ -720,6 +733,98 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var inp = ov.querySelector("#mpq"); if (inp) inp.value = st.q;
     load(ov);
   }
+  /* ---------- 🧩 Moslashtirish ustasi ---------- */
+  S.mt = null;
+  function mtOpen(mode) {
+    S.mt = { mode: mode, list: null, i: 0, done: {}, skip: {}, err: "" };
+    go("match");
+    mtLoad();
+  }
+  function mtLoad() {
+    var mt = S.mt; if (!mt) return;
+    mt.list = null; mt.err = ""; render();
+    api(mt.mode === "merko" ? "stock/msug" : "stock/lsug?mp=" + mt.mode).then(function (j) { if (S.mt !== mt) return; mt.list = j.list; mt.i = 0; render(); })
+      .catch(function (e) { mt.err = e.message; render(); });
+  }
+  function mtSure(x) { var c = x.c; return c[0] && c[0].s >= 80 && !c[0].used && (!c[1] || c[0].s - c[1].s >= 8); }
+  function mtLeft() { var mt = S.mt; return (mt.list || []).filter(function (x) { return !mt.done[x.id] && !mt.skip[x.id]; }); }
+  function vMatch() {
+    var mt = S.mt || { mode: "merko" };
+    var k = S.sk || {};
+    var h = '<button type="button" class="chip" data-go="stock" style="align-self:flex-start">← FBS ombor</button>' + header("Moslashtirish", "Nomlar har xil bo'lsa ham bot o'xshashini topadi — to'g'risini bosing");
+    var modes = [];
+    if (k.merko) modes.push(["merko", "Merko"]);
+    if (k.total && k.total.oz) modes.push(["oz", "Ozon"]);
+    if (k.total && k.total.wb) modes.push(["wb", "Wildberries"]);
+    if (k.total && k.total.uz && !k.merko) modes.push(["uz", "Uzum"]);
+    if (modes.length > 1) h += '<div class="seg" style="grid-template-columns:repeat(' + modes.length + ',minmax(0,1fr))">' + modes.map(function (m) { return '<button type="button" data-mtm="' + m[0] + '" class="' + (mt.mode === m[0] ? "on" : "") + '">' + m[1] + "</button>"; }).join("") + "</div>";
+    if (mt.err) return h + '<div class="warn">' + esc(mt.err) + "</div>";
+    if (!mt.list) return h + '<div class="card col" style="gap:8px;align-items:center;padding:24px"><div class="spin"></div><small class="muted">O\'xshash mahsulotlar qidirilmoqda…</small></div>';
+    var left = mtLeft();
+    var total = mt.list.length, doneN = Object.keys(mt.done).length;
+    if (!total) return h + '<div class="empty">' + (mt.mode === "merko" ? "Hamma mahsulot Merko'ga bog'langan ✓" : "Bog'lash uchun mos kartochka topilmadi ✓") + "</div>";
+    var sure = left.filter(mtSure);
+    if (sure.length) h += '<div class="card col" style="gap:10px;background:var(--acc-soft);box-shadow:none"><div class="row" style="gap:12px"><span class="ic" style="background:var(--acc);color:#fff">' + ic("check") + '</span><span class="grow"><b>' + sure.length + ' ta ishonchli moslik</b><small>O\'xshashligi 80% dan yuqori — bir bosishda bog\'lash mumkin</small></span></div>' +
+      '<button type="button" class="btn dark" data-mtall="1">Hammasini tasdiqlash · ' + sure.length + " ta</button></div>";
+    var pct = Math.round(((total - left.length) / total) * 100);
+    h += '<div class="prg"><span class="row" style="justify-content:space-between"><small><b>' + (total - left.length) + "</b> / " + total + " ko'rib chiqildi</small><small>" + doneN + " ta bog'landi</small></span><i><em style=\"width:" + pct + '%"></em></i></div>';
+    var x = left[0];
+    if (!x) {
+      var sk = Object.keys(mt.skip).length;
+      return h + '<div class="card col" style="gap:10px;align-items:center;text-align:center;padding:24px"><span class="skico" style="background:#16A34A;color:#fff">' + ic("check", 22) + '</span><b style="font-size:17px">Tayyor!</b><small class="muted">' + doneN + " ta bog'landi" + (sk ? " · " + sk + " ta o'tkazib yuborildi" : "") + "</small>" +
+        (sk ? '<button type="button" class="btn" data-mtre="1">O\'tkazib yuborilganlarni qayta ko\'rish</button>' : "") + '<button type="button" class="btn dark" data-go="stock">FBS omborga qaytish</button></div>';
+    }
+    h += '<div class="card col mtc" style="gap:12px"><div class="row" style="gap:12px;align-items:flex-start">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" class="skimg" style="width:64px;height:64px">' : '<span class="skimg ph" style="width:64px;height:64px">' + ic("box", 22) + "</span>") +
+      '<span class="grow" style="min-width:0"><small class="muted">Marketdagi mahsulot</small><b style="font-size:15px;line-height:1.3">' + esc(x.name) + "</b>" +
+      '<span class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">' + x.links.map(function (l) { return mpBadge(l.mp, l.shop) + '<small class="muted" style="margin-right:6px">' + esc(l.code) + "</small>"; }).join("") + "</span></span></div>" +
+      '<div class="lbl">' + (mt.mode === "merko" ? "Merko'dagi o'xshashlari" : (mt.mode === "oz" ? "Ozon" : mt.mode === "wb" ? "WB" : "Uzum") + " kartochkalari") + "</div>";
+    if (!x.c.length) h += '<div class="muted" style="font-size:13px">O\'xshashi topilmadi — qo\'lda qidiring.</div>';
+    h += x.c.map(function (c, ci) {
+      var cls = c.s >= 80 ? "hi" : c.s >= 55 ? "md" : "lo";
+      if (mt.mode === "merko") return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '"><span class="grow"><b>' + esc(c.name) + '</b><small>' + esc([c.sku, c.barcode].filter(Boolean).join(" · ")) + (c.used ? ' · <span style="color:var(--amb)">boshqa mahsulotga bog\'langan</span>' : "") + '</small></span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
+      return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none">' : "") + '<span class="grow"><b>' + esc(c.title) + "</b><small>" + esc(c.code) + (c.qty != null ? " · qoldiq " + c.qty : "") + '</small></span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
+    }).join("");
+    h += '<div class="row" style="gap:8px"><button type="button" class="btn" data-mtskip="1" style="flex:1">O\'tkazib yuborish</button><button type="button" class="btn" data-mtman="1" style="flex:1">🔎 Qo\'lda qidirish</button></div></div>';
+    h += '<small class="muted" style="text-align:center">Foiz — nomi, hajmi va shtrix-kodi qanchalik o\'xshashligi. To\'g\'ri kelmasa «O\'tkazib yuborish».</small>';
+    return h;
+  }
+  function matchClick(d, b) {
+    var mt = S.mt;
+    if (d.mtopen) { mtOpen(d.mtopen); return true; }
+    if (!mt) return false;
+    if (d.mtm) { mt.mode = d.mtm; mt.done = {}; mt.skip = {}; mtLoad(); return true; }
+    if (d.mtre) { mt.skip = {}; render(); return true; }
+    var x = mtLeft()[0];
+    if (d.mtskip && x) { mt.skip[x.id] = 1; render(); return true; }
+    if (d.mtman && x) {
+      var m = skMaster(x.id);
+      if (!m) return true;
+      if (mt.mode === "merko") skMerkoPicker(m); else skPicker(m, mt.mode);
+      mt.skip[x.id] = 1; render();
+      return true;
+    }
+    if (d.mtpick && x) {
+      var c = x.c[Number(d.mtpick)];
+      mt.done[x.id] = 1; haptic("success"); render();
+      var body = mt.mode === "merko" ? { act: "merko_link_many", pairs: [{ id: x.id, pid: c.pid, name: c.name }] } : { act: "link_many", pairs: [{ id: x.id, k: c.k }] };
+      api("stock/act", body).then(function () {}).catch(function (e) { delete mt.done[x.id]; toast(e.message); render(); });
+      if (mt.mode !== "merko") mt.list.forEach(function (y) { if (y !== x) y.c = y.c.filter(function (z) { return z.k !== c.k; }); });
+      return true;
+    }
+    if (d.mtall) {
+      var sure = mtLeft().filter(mtSure);
+      confirmBox(sure.length + " ta mahsulot o'xshashiga bog'lansinmi?").then(function (ok) {
+        if (!ok) return;
+        b.disabled = true; b.textContent = "Bog'lanmoqda…";
+        var pairs = sure.map(function (y) { return mt.mode === "merko" ? { id: y.id, pid: y.c[0].pid, name: y.c[0].name } : { id: y.id, k: y.c[0].k }; });
+        api("stock/act", { act: mt.mode === "merko" ? "merko_link_many" : "link_many", pairs: pairs }).then(function (j) {
+          haptic("success"); toast(j.msg); sure.forEach(function (y) { mt.done[y.id] = 1; }); render();
+        }).catch(function (e) { haptic("error"); toast(e.message); render(); });
+      });
+      return true;
+    }
+    return false;
+  }
   function stockClick(d, b) {
     if (d.skf) { S.skF = d.skf; render(); return true; }
     if (!d.sk) return false;
@@ -759,7 +864,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
-    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
   }
 
@@ -1979,6 +2084,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.nkind) { S.nw.kind = d.nkind; S.nw.inv = null; if (S.nw.shop) pickShop(S.nw.shop); else render(); return; }
     if (d.kind2) { S.kind = "fbs"; F.step = "orders"; return go("new"); }
     if (fbsClick(d, b)) return;
+    if (matchClick(d, b)) return;
     if (stockClick(d, b)) return;
     if (d.go) { if (d.tt) S.tasksTab = d.tt; if (d.om) S.ordMp = d.om; if (d.otab) { S.ordTab = d.otab; if (!d.om) S.ordMp = "all"; } return go(d.go); }
     if (d.shop) return pickShop(Number(d.shop));

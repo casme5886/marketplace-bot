@@ -1,6 +1,7 @@
 import type { Env } from "./types";
 import { catalog, forgetLast, loadConf, loadItems, loadLog, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
 import { dropMerko, getMerko, merkoProducts, merkoWarehouses, saveMerko, type MerkoProduct } from "./merko";
+import { buildIndex, prep, topMatches } from "./match";
 
 /** Mini App «🏬 FBS ombor» API (faqat egasi uchun) */
 
@@ -43,6 +44,46 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const name = m ? m.name + " " + m.links.map((k) => list.find((l) => l.k === k)?.code ?? "").join(" ") : "";
     const scored = c.map((l) => ({ l, s: name ? score(name, l) : 0 })).sort((a, b) => b.s - a.s || (b.l.qty ?? 0) - (a.l.qty ?? 0));
     return { ok: true, list: scored.slice(0, 60).map((x) => ({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100) })) };
+  }
+  // 🧩 Moslashtirish ustasi: Merko mahsulotlari bo'yicha takliflar
+  if (sub === "/msug") {
+    const mk = await getMerko(env);
+    if (!mk) throw new Error("Merko ulanmagan");
+    const [prods, { list }] = await Promise.all([merkoProducts(mk), catalog(env)]);
+    const byK = new Map(list.map((l) => [l.k, l]));
+    const pool = prods.map((p) => ({ p: prep(p.name + " " + p.sku, [p.barcode, p.sku]), v: p }));
+    const idx = buildIndex(pool);
+    const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
+    const out = items.filter((m) => !m.merko).map((m) => {
+      const ls = m.links.map((k) => byK.get(k)).filter(Boolean) as Listing[];
+      const a = prep([m.name, ...ls.map((l) => l.title + " " + l.code)].join(" "), ls.flatMap((l) => [l.code, l.ref?.barcode, l.ref?.offer]), ls.filter((l) => l.mp === "uz").map((l) => l.code).join(" "));
+      const c = topMatches(a, pool, idx, 4).map((x) => ({ pid: x.v.id, name: x.v.name, sku: x.v.sku, barcode: x.v.barcode, s: Math.round(x.s * 100), used: used.has(x.v.id) }));
+      return { id: m.id, name: m.name, img: m.img, links: ls.map((l) => lview(l, l.k)), c };
+    });
+    out.sort((x, y) => (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
+    return { ok: true, list: out, total: prods.length };
+  }
+  // 🧩 Ozon / WB kartochkalari bo'yicha takliflar (shu marketda kartochkasi yo'q mahsulotlar uchun)
+  if (sub === "/lsug") {
+    const mp = String(q.get("mp") ?? "");
+    if (mp !== "oz" && mp !== "wb" && mp !== "uz") throw new Error("Market noto'g'ri");
+    const { list } = await catalog(env);
+    const byK = new Map(list.map((l) => [l.k, l]));
+    const linked = new Set(items.flatMap((m) => m.links));
+    const free = list.filter((l) => l.mp === mp && !linked.has(l.k));
+    const pool = free.map((l) => ({ p: prep(l.title + " " + l.code, [l.code, l.ref?.barcode, l.ref?.offer]), v: l }));
+    const idx = buildIndex(pool);
+    const out = items
+      .filter((m) => !m.links.some((k) => k.startsWith(mp + ":")))
+      .map((m) => {
+        const ls = m.links.map((k) => byK.get(k)).filter(Boolean) as Listing[];
+        const a = prep([m.name, m.merko?.name ?? "", ...ls.map((l) => l.title + " " + l.code)].join(" "), ls.flatMap((l) => [l.code, l.ref?.barcode, l.ref?.offer]), ls.filter((l) => l.mp === "uz").map((l) => l.code).join(" "));
+        const c = topMatches(a, pool, idx, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
+        return { id: m.id, name: m.name, img: m.img, merko: m.merko?.name ?? null, links: ls.map((l) => lview(l, l.k)), c };
+      })
+      .filter((x) => x.c.length);
+    out.sort((x, y) => (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
+    return { ok: true, list: out, free: free.length };
   }
   if (sub === "/mwh") {
     const mk = await getMerko(env);
@@ -192,6 +233,38 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       m.merko = { pid, name: String(body.name ?? "").slice(0, 120) };
       await saveItems(env, items);
       return { ok: true, msg: "Merko mahsulotiga bog'landi" + (await sync([m.id])) };
+    }
+    case "merko_link_many": {
+      const pairs: any[] = Array.isArray(body.pairs) ? body.pairs.slice(0, 1000) : [];
+      let n = 0;
+      for (const p of pairs) {
+        const m = items.find((x) => x.id === String(p.id));
+        const pid = String(p.pid ?? "");
+        if (!m || !/^[0-9a-f-]{36}$/i.test(pid)) continue;
+        m.merko = { pid, name: String(p.name ?? "").slice(0, 120) };
+        n++;
+      }
+      await saveItems(env, items);
+      return { ok: true, msg: `✅ ${n} ta mahsulot Merko'ga bog'landi` + (await sync(pairs.map((p) => String(p.id)))) };
+    }
+    case "link_many": {
+      const pairs: any[] = Array.isArray(body.pairs) ? body.pairs.slice(0, 1000) : [];
+      const { list } = await catalog(env);
+      const known = new Set(list.map((l) => l.k));
+      let n = 0;
+      const ks: string[] = [];
+      for (const p of pairs) {
+        const m = items.find((x) => x.id === String(p.id));
+        const k = String(p.k ?? "");
+        if (!m || !known.has(k)) continue;
+        for (const o of items) if (o !== m && o.links.includes(k)) o.links = o.links.filter((x) => x !== k);
+        if (!m.links.includes(k)) m.links.push(k);
+        ks.push(k);
+        n++;
+      }
+      await saveItems(env, items.filter((o) => o.links.length || o.merko));
+      await forgetLast(env, ks);
+      return { ok: true, msg: `✅ ${n} ta kartochka bog'landi` + (await sync(pairs.map((p) => String(p.id)))) };
     }
     case "merko_unlink": {
       const m = find(String(body.id));

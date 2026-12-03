@@ -962,6 +962,8 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/stock/cand":
       case "/api/stock/mwh":
       case "/api/stock/mprod":
+      case "/api/stock/msug":
+      case "/api/stock/lsug":
       case "/api/stock/act":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json(await stockApi(env, url.pathname.slice(10), q, body));
