@@ -894,6 +894,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     renderNav();
     var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
+    [].forEach.call(M.querySelectorAll(".hscroll"), function (sc) { var on = sc.querySelector(".chip.on"); if (on && on.offsetLeft > sc.clientWidth - 60) sc.scrollLeft = on.offsetLeft - 24; });
   }
 
   /* ---------- Ma'lumot ---------- */
