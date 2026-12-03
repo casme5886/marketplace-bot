@@ -19,7 +19,7 @@ import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWeb
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } from "./orders";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
-import { merkoExchange, saveMerko } from "./merko";
+import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
 import { wbEnabled } from "./wb";
 import { bookings } from "./booklog";
 import { getStats, periodRange, type PeriodKey } from "./stats";
@@ -794,11 +794,65 @@ async function openInChat(env: Env, v: Viewer, s: string): Promise<string> {
 /* ---------- Kirish nuqtasi ---------- */
 
 export function isWebPath(path: string) {
-  return path === "/app" || path === "/app/" || path.startsWith("/api/") || path.startsWith("/lbl/");
+  return path === "/" || path === "/app" || path === "/app/" || path.startsWith("/api/") || path.startsWith("/lbl/") || path === "/merko/sso" || path === "/logout";
+}
+
+const SESS_DAYS = 30;
+function cookieOf(req: Request, name: string) {
+  const m = (req.headers.get("cookie") ?? "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]+)"));
+  return m ? decodeURIComponent(m[1]) : "";
+}
+/** Sayt (brauzer) sessiyasi — Merko orqali kirilganda */
+async function webUser(env: Env, req: Request): Promise<any | null> {
+  const t = cookieOf(req, "mh_s");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(t)) return null;
+  const r = await env.STATE.get(`wsess:${t}`);
+  return r ? JSON.parse(r) : null;
+}
+function page(title: string, msg: string, status = 400) {
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#eef;padding:24px;text-align:center}
+.b{max-width:380px}h1{font-size:22px}p{color:#aab;line-height:1.5}a{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:999px;background:#4745DB;color:#fff;text-decoration:none;font-weight:600}</style></head>
+<body><div class="b"><h1>${title}</h1><p>${msg}</p><a href="https://app.merko.uz/settings/integrations">Merko → Ilovalar</a></div></body></html>`;
+  return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
+/** Merko → Ilovalar → MarketHub → «Ochish»: bir martalik kod → Merko ulanishi + sayt sessiyasi */
+async function merkoSso(env: Env, url: URL): Promise<Response> {
+  const code = String(url.searchParams.get("code") ?? "");
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return page("Kirish havolasi noto'g'ri", "Merko'dagi «Ilovalar» bo'limidan MarketHub'ni qayta oching.");
+  const owner = await getOwner(env);
+  if (!owner) return page("MarketHub hali sozlanmagan", "Avval MarketHub botida admin sifatida ro'yxatdan o'ting.", 503);
+  try {
+    const c = await merkoExchange(env, code);
+    await assertSameTenant(env, c.tenantId);
+    const { userName, ...conn } = c;
+    await saveMerko(env, conn);
+    const tok = crypto.getRandomValues(new Uint8Array(24));
+    const token = btoa(String.fromCharCode(...tok)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await env.STATE.put(`wsess:${token}`, JSON.stringify({ id: owner, first_name: userName || conn.tenant, web: true }), { expirationTtl: SESS_DAYS * 86400 });
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: "/app#stock",
+        "set-cookie": `mh_s=${token}; Path=/; Max-Age=${SESS_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
+        "cache-control": "no-store",
+      },
+    });
+  } catch (e) {
+    return page("Kirib bo'lmadi", (e as Error).message.replace(/[<>&]/g, ""));
+  }
 }
 
 export async function handleWeb(env: Env, req: Request): Promise<Response> {
   const url = new URL(req.url);
+  if (url.pathname === "/") return new Response(null, { status: 302, headers: { location: "/app" } });
+  if (url.pathname === "/merko/sso") return merkoSso(env, url);
+  if (url.pathname === "/logout") {
+    const t = cookieOf(req, "mh_s");
+    if (t) await env.STATE.delete(`wsess:${t}`);
+    return new Response(null, { status: 302, headers: { location: "https://app.merko.uz/settings/integrations", "set-cookie": "mh_s=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" } });
+  }
   if (url.pathname === "/app" || url.pathname === "/app/") {
     return new Response(APP_HTML, {
       headers: {
@@ -822,7 +876,8 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       user = { id, first_name: (m?.[1] || "Sinov").trim(), username: m?.[2] };
     }
   }
-  if (!user) return fail("Ilovani Telegram ichidan oching", 401);
+  if (!user) user = await webUser(env, req);
+  if (!user) return fail("Ilovani Telegram ichidan yoki Merko → Ilovalar orqali oching", 401);
   const body: any = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const q = url.searchParams;
   try {
@@ -878,7 +933,9 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const code = String(body.code ?? "").trim();
         if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return fail("Ulash kodi noto'g'ri", 400);
         const c = await merkoExchange(env, code);
-        await saveMerko(env, c);
+        await assertSameTenant(env, c.tenantId);
+        const { userName: _u, ...conn } = c;
+        await saveMerko(env, conn);
         return json({ ok: true, msg: `✅ Merko ulandi: ${c.tenant}`, needWh: !c.wh });
       }
       case "/api/stock":

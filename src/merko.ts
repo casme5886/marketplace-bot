@@ -9,6 +9,7 @@ export interface MerkoConn {
   base: string;
   key: string;
   tenant: string;
+  tenantId?: string;
   wh?: string;
   whName?: string;
   t: number;
@@ -50,19 +51,26 @@ async function req<T = any>(c: Pick<MerkoConn, "base" | "key">, path: string, in
 }
 
 /** Bir martalik kodni API kalitga almashtirish */
-export async function merkoExchange(env: Env, code: string): Promise<MerkoConn> {
+export async function merkoExchange(env: Env, code: string): Promise<MerkoConn & { userName: string }> {
   const base = merkoBase(env);
   const r = await fetch(base + "/api/v1/connect/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.api_key) throw new Error(j?.error?.message ?? `Merko ${r.status}`);
-  const c: MerkoConn = { base, key: String(j.api_key), tenant: String(j.tenant?.name ?? "Merko"), t: Date.now() };
-  const whs = await merkoWarehouses(c).catch(() => []);
-  const active = whs.filter((w) => w.active);
-  if (active.length === 1) {
-    c.wh = active[0].id;
-    c.whName = active[0].name;
+  const c: MerkoConn = { base, key: String(j.api_key), tenant: String(j.tenant?.name ?? "Merko"), tenantId: j.tenant?.id ? String(j.tenant.id) : undefined, t: Date.now() };
+  // Avval tanlangan ombor saqlanib qoladi (shu biznes bo'lsa)
+  const prev = await getMerko(env);
+  if (prev?.wh && prev.tenantId && prev.tenantId === c.tenantId) {
+    c.wh = prev.wh;
+    c.whName = prev.whName;
+  } else {
+    const whs = await merkoWarehouses(c).catch(() => []);
+    const active = whs.filter((w) => w.active);
+    if (active.length === 1) {
+      c.wh = active[0].id;
+      c.whName = active[0].name;
+    }
   }
-  return c;
+  return { ...c, userName: String(j.user?.name ?? "") };
 }
 
 export async function merkoWarehouses(c: MerkoConn): Promise<{ id: string; name: string; active: boolean }[]> {
@@ -102,4 +110,10 @@ export async function merkoSale(c: MerkoConn, productId: string, qty: number, ex
     method: "POST",
     body: JSON.stringify({ external_id: externalId, warehouse_id: c.wh, items: [{ product_id: productId, quantity: qty }], fulfill: true, comment }),
   });
+}
+
+/** Boshqa Merko biznesiga ulangan bo'lsa — ruxsat yo'q (MarketHub hozircha bitta biznes uchun) */
+export async function assertSameTenant(env: Env, tenantId: string | undefined) {
+  const prev = await getMerko(env);
+  if (prev?.tenantId && tenantId && prev.tenantId !== tenantId) throw new Error(`MarketHub «${prev.tenant}» biznesiga ulangan. Boshqa biznesdan kirib bo'lmaydi.`);
 }

@@ -620,6 +620,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   /* ---------- Ma'lumot ---------- */
   function loadMe() {
     return api("me").then(function (j) { if (j.lang && j.lang !== LANG) setLangLocal(j.lang); S.me = j; S.err = ""; render(); }).catch(function (e) {
+      if (WEB) { webLogin(); return; }
       S.err = DEV && /Telegram ichidan/.test(e.message) ? "Sinov kaliti eskirgan. Bot oynasidan yangi manzilni oling (localhost:8787/app?dev=...)." : e.message;
       render();
     });
@@ -1861,7 +1862,14 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
   });
 
-  if (!initData && !DEV) { M.innerHTML = '<div class="empty">Ilovani Telegram ichidan, MarketHub bot orqali oching.</div>'; renderNav(); return; }
+  var WEB = !initData && !DEV; // brauzerda (hub.merko.uz) — Merko orqali kirilgan sessiya bilan
+  function webLogin() {
+    M.innerHTML = '<div class="card col" style="gap:12px;margin-top:20vh;text-align:center"><b style="font-size:20px">MarketHub</b>' +
+      '<span class="muted">Uzum, Ozon va WB do\'konlaringizni boshqarish. Kirish uchun Merko\'dan oching.</span>' +
+      '<a class="cta" href="https://app.merko.uz/settings/integrations" style="text-decoration:none;display:flex;align-items:center;justify-content:center">Merko orqali kirish</a>' +
+      '<small class="muted">Telegram\'da: @markethub_uz_bot</small></div>';
+    document.getElementById("nav").style.display = "none";
+  }
   renderNav();
   loadMe().then(function () {
     if (!S.me || S.me.needReg) return;
@@ -1876,7 +1884,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     loadOrders(false);
     loadNtf();
     var hs = (location.hash || "").slice(1);
-    if (["new", "tasks", "orders", "profile", "ntf", "admin"].indexOf(hs) >= 0) go(hs);
+    if (["new", "tasks", "orders", "profile", "ntf", "admin", "stock"].indexOf(hs) >= 0) go(hs);
   });
   setInterval(function () { if (!document.hidden && S.tab === "tasks" && !S.edit) loadWatches(); }, 20000);
   // 🔄 Buyurtmalar har 60 s yangilanadi; yangi buyurtma kelsa — tebranish va xabar
