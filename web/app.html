@@ -184,6 +184,17 @@ nav button.on{background:var(--acc-soft);color:var(--acc)}
 .thm{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;border-radius:16px;border:2px solid transparent;background:var(--card);box-shadow:var(--sh);font-weight:600;font-size:13.5px}
 .thm.on{border-color:var(--acc);color:var(--acc)}
 .thm i{display:block;width:100%;height:58px;border-radius:10px;border:1px solid var(--line)}
+.mk-all{background:var(--acc)!important;color:#fff!important}
+.mpc{border-color:transparent;box-shadow:var(--sh);border-radius:18px;padding:11px}
+.mpc.on{border:2px solid var(--acc);background:var(--acc-soft);padding:9px}
+.tcnt.has,.seg button.on .tcnt.has{background:var(--acc);color:#fff}
+.ocard{position:relative;overflow:hidden}
+.ocard.late{box-shadow:inset 4px 0 0 var(--red),var(--sh)}
+.ocard.today{box-shadow:inset 4px 0 0 var(--amb),var(--sh)}
+.ocard .it{display:flex;align-items:flex-start;gap:8px;font-weight:600;font-size:14px;line-height:1.35;word-break:break-word}
+.ocard .it em{font-style:normal;flex:none;min-width:30px;height:22px;padding:0 7px;border-radius:7px;background:var(--soft);color:var(--ink);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center}
+.ocard .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.ocard.busy{opacity:.55;pointer-events:none}
 </style>
 </head>
 <body>
@@ -1197,12 +1208,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (S.ordTab !== "sent") h += '<div class="lbl" style="margin-top:4px' + (gi === 0 ? ";color:var(--red)" : "") + '">' + GROUPS[gi] + " · " + g.length + "</div>";
       h += g.map(function (o) {
         var di = dueInfo(o.deadline);
-        return '<div class="card col ocard" style="gap:10px"><div class="row" style="gap:10px">' + mark(o.mp, 32) +
+        return '<div class="card col ocard ' + (S.ordTab !== "sent" ? di.cls : "") + '" data-oc="' + o.mp + "|" + esc(o.id) + '" style="gap:10px"><div class="row" style="gap:10px">' + mark(o.mp, 32) +
           '<span class="grow"><b style="font-size:14px">' + esc(MPN[o.mp]) + " · " + esc(o.shop) + '</b><small>№ ' + esc(o.id) + "</small></span>" +
           (o.deadline && S.ordTab !== "sent" ? '<span class="dpill ' + di.cls + '">' + esc(fmtDue(o.deadline)) + "</span>" : "") + "</div>" +
-          '<div class="col" style="gap:4px">' + o.items.map(function (it) { return '<div style="font-weight:600;font-size:14px;line-height:1.35">' + esc(it.name) + ' <span class="muted">× ' + it.qty + "</span></div>"; }).join("") + "</div>" +
+          '<div class="col" style="gap:4px">' + o.items.map(function (it) { return '<div class="it"><em>×' + it.qty + "</em><span>" + esc(it.name) + "</span></div>"; }).join("") + "</div>" +
           '<div class="row" style="justify-content:space-between"><span style="font-weight:700;font-size:15px">' + money(o.price, o.cur) + "</span>" +
-          (o.acts.length ? '<span class="row" style="gap:8px">' + o.acts.map(function (a) {
+          (o.acts.length ? '<span class="acts">' + o.acts.map(function (a) {
             return '<button type="button" class="btn' + (a === "label" ? "" : " dark") + '" data-oa="' + a + '" data-mpid="' + o.mp + "|" + esc(o.id) + '" style="min-height:40px">' + ACTN[a] + "</button>";
           }).join("") + "</span>" : "") + "</div></div>";
       }).join("");
@@ -1877,7 +1888,13 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var mi = d.mpid.split("|");
       var run = function () {
         b.disabled = true;
-        api("order", { mp: mi[0], id: mi[1], act: d.oa }).then(function (j) { haptic("success"); toast(j.msg); loadOrders(true); }).catch(function (e) { haptic("error"); toast(e.message); b.disabled = false; });
+        var oc = b.closest(".ocard"); if (oc) oc.classList.add("busy");
+        var t0 = b.textContent; b.textContent = "Bajarilmoqda…";
+        api("order", { mp: mi[0], id: mi[1], act: d.oa }).then(function (j) {
+          haptic("success"); toast("✅ " + j.msg.replace(/^✅\s*/, ""));
+          if ((d.oa === "ship" || d.oa === "confirm") && S.orders) S.orders.list.forEach(function (x) { if (x.mp === mi[0] && x.id === mi[1]) { x.tab = "pack"; x.acts = ["label"]; } });
+          render(); loadOrders(true);
+        }).catch(function (e) { haptic("error"); toast(e.message); b.disabled = false; b.textContent = t0; if (oc) oc.classList.remove("busy"); if (/holati o'zgargan|topilmadi/.test(e.message)) loadOrders(true); });
       };
       if (d.oa === "label") return openLabel(mi[0], mi[1]);
       if (d.oa === "send") {

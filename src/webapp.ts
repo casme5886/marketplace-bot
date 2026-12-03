@@ -500,6 +500,20 @@ async function ordersFor(env: Env, v: Viewer, force = false): Promise<Json> {
   return data;
 }
 
+/** Marketplace API xatosini sotuvchiga tushunarli qilib beradi (texnik matn logga) */
+function friendlyMpError(msg: string): string {
+  if (!/^(WB|Ozon|Uzum) /.test(msg) && !/ \d{3}: /.test(msg)) return msg;
+  console.log("order act error:", msg);
+  const mp = msg.startsWith("WB") ? "Wildberries" : msg.startsWith("Ozon") ? "Ozon" : "Uzum";
+  const st = Number((msg.match(/ (\d{3}):/) ?? [])[1] ?? 0);
+  if (st === 401 || st === 403) return `${mp}: API kalit eskirgan yoki ruxsati yetmaydi — Profil'da qayta ulang.`;
+  if (st === 409) return `${mp}: buyurtma holati o'zgargan (allaqachon yig'ishga olingan yoki bekor qilingan). Ro'yxat yangilandi.`;
+  if (st === 429) return `${mp}: so'rovlar ko'p — 1 daqiqadan keyin qayta urinib ko'ring.`;
+  if (st >= 500) return `${mp} serveri hozir javob bermayapti — birozdan keyin qayta urinib ko'ring.`;
+  if (st === 404) return `${mp}: buyurtma topilmadi — ro'yxatni yangilang.`;
+  return `${mp}: amal bajarilmadi (${st}). Ro'yxatni yangilab qayta urinib ko'ring.`;
+}
+
 async function orderAct(env: Env, v: Viewer, mp: string, id: string, act: string): Promise<string> {
   if (!canBook(v)) throw new Error("Obuna tugagan");
   const data: any = await ordersFor(env, v);
@@ -919,7 +933,13 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/label":
         return json(await labelLink(env, v, String(body.mp), String(body.id)));
       case "/api/order":
-        return json({ ok: true, msg: await orderAct(env, v, String(body.mp), String(body.id), String(body.act)) });
+        try {
+          const msg = await orderAct(env, v, String(body.mp), String(body.id), String(body.act));
+          ordCache.delete(v.uid);
+          return json({ ok: true, msg });
+        } catch (e) {
+          throw new Error(friendlyMpError((e as Error).message));
+        }
       case "/api/fbs":
       case "/api/fbs/points":
       case "/api/fbs/slots":

@@ -109,7 +109,18 @@ export async function wbShip(env: Env, orderId: string): Promise<string> {
     supplyId = String(s.id);
     await env.STATE.put(key, supplyId, { expirationTtl: 3 * 86400 });
   }
-  await wb(env, `/api/v3/supplies/${supplyId}/orders/${orderId}`, { method: "PATCH" });
+  const add = (sid: string) =>
+    wb(env, `/api/marketplace/v3/supplies/${sid}/orders`, { method: "PATCH", body: JSON.stringify({ orders: [Number(orderId)] }) });
+  try {
+    await add(supplyId);
+  } catch (e) {
+    // Postavka yopilgan/topshirilgan bo'lsa (409/404) — yangisini ochib qayta urinadi
+    if (!/ (409|404|400):/.test((e as Error).message)) throw e;
+    const s = await wb(env, "/api/v3/supplies", { method: "POST", body: JSON.stringify({ name: `Bot ${today}` }) });
+    supplyId = String(s.id);
+    await env.STATE.put(key, supplyId, { expirationTtl: 3 * 86400 });
+    await add(supplyId);
+  }
   return supplyId;
 }
 
