@@ -302,7 +302,7 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .fbar .cta{width:auto;min-height:46px;padding:0 18px;font-size:15px;flex:none}
 .fbar .btn.sm{min-height:46px;padding:0 12px}
 @media (max-width:420px){.fbar{flex-wrap:wrap}.fbar .grow{flex-basis:100%}.fbar .btn.sm,.fbar .cta{flex:1}}
-.hscroll{cursor:grab;scroll-behavior:smooth}
+.hscroll{cursor:grab}
 .hscroll.drag{cursor:grabbing;scroll-behavior:auto;user-select:none}
 </style>
 </head>
@@ -890,14 +890,22 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.sk === "more") { skMore(m); return true; }
     return true;
   }
+  var HSL = {};
   function render() {
     var navEl = document.querySelector("nav");
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
     var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    [].forEach.call(M.querySelectorAll(".hscroll[data-hs]"), function (sc) { HSL[sc.getAttribute("data-hs")] = sc.scrollLeft; });
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
-    [].forEach.call(M.querySelectorAll(".hscroll"), function (sc) { var on = sc.querySelector(".chip.on"); if (on && on.offsetLeft > sc.clientWidth - 60) sc.scrollLeft = on.offsetLeft - 24; });
+    // Gorizontal qatorlar o'z joyida qoladi; tanlangani ko'rinmay qolgan bo'lsagina suriladi
+    [].forEach.call(M.querySelectorAll(".hscroll"), function (sc) {
+      var k = sc.getAttribute("data-hs");
+      if (k && HSL[k] != null) { sc.scrollLeft = HSL[k]; return; }
+      var on = sc.querySelector(".chip.on");
+      if (on && on.offsetLeft + on.offsetWidth > sc.clientWidth) sc.scrollLeft = on.offsetLeft - 24;
+    });
   }
 
   /* ---------- Ma'lumot ---------- */
@@ -1198,7 +1206,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (!vis.length) return h + '<div class="empty">Hozir topshirsa bo\'ladigan joy yo\'q.<br>«Barcha joylar»dan tanlab avto bron yoqing.</div>';
       var rc = {};
       vis.forEach(function (x) { rc[x.region] = (rc[x.region] || 0) + 1; });
-      h += '<div class="lbl">Shahar / viloyat</div><div class="hscroll">' + F.regions.filter(function (r) { return rc[r]; }).map(function (r) {
+      h += '<div class="lbl">Shahar / viloyat</div><div class="hscroll" data-hs="reg">' + F.regions.filter(function (r) { return rc[r]; }).map(function (r) {
         return '<button type="button" class="chip' + (F.region === r ? " on" : "") + '" data-freg="' + esc(r) + '">' + esc(r) + ' <span class="tcnt' + (F.region === r ? " has" : "") + '">' + rc[r] + "</span></button>";
       }).join("") + "</div>";
       if (!F.region) return h + '<div class="card col" style="align-items:center;text-align:center;gap:6px;padding:22px"><span class="ic">' + ic("pin") + '</span><b>Shahar yoki viloyatni tanlang</b><small class="muted">Keyin tuman va aniq joyni belgilaysiz</small></div>';
@@ -1206,7 +1214,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var dc = {};
       inR.forEach(function (x) { if (x.district) dc[x.district] = (dc[x.district] || 0) + 1; });
       var dn = Object.keys(dc).sort();
-      if (dn.length > 1) h += '<div class="lbl">Tuman <span style="font-weight:500">· bir nechtasini tanlash mumkin</span></div><div class="hscroll">' +
+      if (dn.length > 1) h += '<div class="lbl">Tuman <span style="font-weight:500">· bir nechtasini tanlash mumkin</span></div><div class="hscroll" data-hs="dist:' + esc(F.region) + '">' +
         '<button type="button" class="chip' + (!F.dists.length ? " on" : "") + '" data-fdall="1">Hammasi <span class="tcnt' + (!F.dists.length ? " has" : "") + '">' + inR.length + "</span></button>" + dn.map(function (d) {
         var on = F.dists.indexOf(d) >= 0;
         return '<button type="button" class="chip' + (on ? " on" : "") + '" data-fdist="' + esc(d) + '" aria-pressed="' + on + '">' + esc(d.replace(/ tumani$/, "")) + ' <span class="tcnt' + (on ? " has" : "") + '">' + dc[d] + "</span></button>";
