@@ -220,6 +220,47 @@ nav button.on{background:var(--acc-soft);color:var(--acc)}
 .qai{gap:8px!important}
 .qai b{font-family:inherit!important;font-size:15px!important}
 .qai span:last-child{font-size:12px}
+.btn.sm,.chip.sm{min-height:34px;padding:0 12px;font-size:13px;flex:none}
+.btn.ghost{background:rgba(255,255,255,.16);color:#fff;border:0}
+.skst{border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:12px;color:#fff}
+.skst.ok{background:linear-gradient(135deg,#1F9D55,#16A34A)}
+.skst .grow small{color:rgba(255,255,255,.85)}
+.skst .btn.white{color:#16803C}
+.skico{width:42px;height:42px;border-radius:14px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;flex:none}
+.skstep{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.skstep:first-of-type{border-top:0}
+.skstep .n{width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--mute);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.skstep.done .n{background:#16A34A;color:#fff}
+.skstep.done b{color:var(--mute);text-decoration:line-through}
+.mklogo{width:40px;height:40px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+.mklogo img{width:30px;height:auto}
+.prg{display:flex;flex-direction:column;gap:6px}
+.prg small{font-size:12.5px;color:var(--mute)}
+.prg small b{color:var(--ink)}
+.prg i{display:block;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.prg em{display:block;height:100%;background:var(--acc);border-radius:3px}
+.skf{flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.skf .chip{flex:none;min-height:36px;font-size:13px}
+.skf .chip.on .tcnt{background:rgba(255,255,255,.25);color:#fff}
+.skit{gap:10px!important}
+.skit.off{opacity:.55}
+.skit .nm{display:block;font-size:14px;line-height:1.3}
+.skimg{width:48px;height:48px;border-radius:12px;object-fit:cover;flex:none;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.mtag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;border:0;border-radius:8px;padding:3px 8px;font-size:12px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mtag.ok{background:var(--acc-soft);color:var(--acc)}
+.mtag.warn{background:var(--amb-soft);color:var(--amb)}
+.skq{flex:none;min-width:62px;border:0;border-radius:14px;background:var(--acc-soft);color:var(--acc-ink);display:flex;flex-direction:column;align-items:center;padding:6px 10px;gap:0}
+.skq b{font-family:var(--fd);font-size:22px;line-height:1.1}
+.skq small{font-size:10.5px;font-weight:600;opacity:.75}
+.skq.z{background:var(--red-soft);color:var(--red)}
+.mps{display:flex;flex-direction:column;gap:6px}
+.mpx{display:flex;align-items:center;gap:8px;font-size:12.5px;background:var(--bg);border-radius:10px;padding:5px 4px 5px 6px}
+.mpx .cd{flex:1;min-width:0;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mpx button{border:0;background:none;color:var(--mute);font-size:17px;line-height:1;padding:0 6px}
+.mpadd{align-self:flex-start;border:1px dashed var(--line);background:none;border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:600;color:var(--acc)}
+.skhelp summary{cursor:pointer;list-style:none}
+.skhelp summary::-webkit-details-marker{display:none}
+.skhelp ol{margin:8px 0 0;padding-left:20px;font-size:13.5px;line-height:1.5;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -468,6 +509,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   /* ---------- 🏬 FBS ombor (umumiy qoldiq) ---------- */
   S.sk = null; S.skQ = "";
   var MPL = { uz: "Uzum", oz: "Ozon", wb: "WB" };
+  var MERKO_LOGO = "data:image/webp;base64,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";
   var MPC = { uz: "#7000FF", oz: "#005BFF", wb: "#CB11AB" };
   function loadStock(force) {
     return api("stock" + (force ? "?force=1" : "")).then(function (j) { S.sk = j; render(); }).catch(function (e) { S.sk = { err: e.message }; render(); });
@@ -484,60 +526,83 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     return m < 1 ? "hozirgina" : m < 60 ? m + " daq oldin" : Math.round(m / 60) + " soat oldin";
   }
   function vStock() {
-    var h = '<button type="button" class="chip" data-go="home" style="align-self:flex-start">← Asosiy</button>' + header("🏬 FBS ombor", "Bitta qoldiq — Uzum, Ozon va WB'da bir xil");
+    var h = '<button type="button" class="chip" data-go="home" style="align-self:flex-start">← Asosiy</button>' + header("FBS ombor", "Bitta qoldiq — Uzum, Ozon va WB'ga o'zi yoziladi");
     var k = S.sk;
-    if (!k) return h + '<div class="skel"></div><div class="skel"></div>';
+    if (!k) return h + '<div class="skel" style="height:180px"></div><div class="skel"></div>';
     if (k.err) return h + '<div class="warn">' + esc(k.err) + "</div>";
-    h += '<div class="card col" style="gap:10px"><div class="row" style="justify-content:space-between;gap:10px"><span class="grow"><b>' + (k.conf.on ? "🟢 Sinxronlash yoqilgan" : "⏸ Sinxronlash o'chiq") + '</b><small class="muted" style="display:block">' +
-      (k.conf.on ? "Har 3 daqiqada · oxirgisi: " + fmtAgo(k.conf.lastRun) : "Yoqilmaguncha marketlardagi qoldiq o'zgarmaydi") + "</small></span>" +
-      '<button type="button" class="btn' + (k.conf.on ? "" : " dark") + '" data-sk="toggle" style="min-height:40px">' + (k.conf.on ? "To'xtatish" : "Yoqish") + "</button></div>" +
-      (k.conf.on ? '<button type="button" class="btn" data-sk="sync" style="min-height:40px">🔄 Hozir sinxronlash</button>' : "") +
-      ((k.conf.lastErr || []).length ? '<div class="warn" style="font-size:12px">' + k.conf.lastErr.slice(0, 3).map(esc).join("<br>") + "</div>" : "") + "</div>";
+    var mk = k.merko, items = k.items;
+    var linkedM = mk ? items.filter(function (m) { return m.merko; }).length : items.length;
+    var hasLinks = items.some(function (m) { return m.links.length; });
+    // 1) Holat: 3 qadam yoki "ishlayapti"
+    var s1 = !!(mk && mk.wh), s2 = items.length > 0 && linkedM > 0, s3 = !!k.conf.on;
+    if (s1 && s2 && s3) {
+      h += '<div class="skst ok"><div class="row" style="gap:12px"><span class="skico">' + ic("check", 22) + '</span><span class="grow"><b>Qoldiq avtomatik yangilanmoqda</b><small>Har 3 daqiqada · oxirgisi: ' + fmtAgo(k.conf.lastRun) + "</small></span></div>" +
+        '<div class="row" style="gap:8px"><button type="button" class="btn white" data-sk="sync">🔄 Hozir yangilash</button><button type="button" class="btn ghost" data-sk="toggle">To\'xtatish</button></div></div>';
+    } else {
+      var step = function (n, done, title, sub, btn) {
+        return '<div class="skstep' + (done ? " done" : "") + '"><span class="n">' + (done ? ic("check", 16) : n) + '</span><span class="grow"><b>' + title + "</b><small>" + sub + "</small></span>" + (done ? "" : btn || "") + "</div>";
+      };
+      h += '<div class="card col" style="gap:4px"><b style="font-size:16px;margin-bottom:4px">Ishga tushirish — 3 qadam</b>' +
+        step(1, s1, "Merko omborini ulash", mk ? (mk.wh ? "Ombor: " + esc(mk.whName || "") : "Qaysi ombordan qoldiq olinishini tanlang") : "Merko → Sozlamalar → Ilovalar → MarketHub", mk ? '<button type="button" class="btn dark sm" data-sk="mwh">Tanlash</button>' : "") +
+        step(2, s2, "Mahsulotlarni bog'lash", mk ? linkedM + " / " + items.length + " ta mahsulot Merko'ga bog'langan" : items.length + " ta mahsulot", mk && mk.wh ? '<button type="button" class="btn dark sm" data-sk="mauto">Avto</button>' : !mk && !items.length ? '<button type="button" class="btn dark sm" data-sk="bulk">Yaratish</button>' : "") +
+        step(3, s3, "Sinxronlashni yoqish", "Shundan keyin marketlardagi qoldiq o'zgaradi", '<button type="button" class="btn dark sm" data-sk="toggle"' + (s2 ? "" : " disabled") + ">Yoqish</button>") +
+        "</div>";
+    }
+    if ((k.conf.lastErr || []).length) h += '<div class="warn" style="font-size:12px">' + k.conf.lastErr.slice(0, 3).map(esc).join("<br>") + "</div>";
     if ((k.errs || []).length) h += '<div class="warn" style="font-size:12px">' + k.errs.map(esc).join("<br>") + "</div>";
-    // 🔗 Merko — qoldiqning yagona manbai
-    if (k.merko) {
-      h += '<div class="card col" style="gap:8px;border:1px solid #4745DB33"><div class="row" style="gap:10px"><span style="flex:none;width:36px;height:36px;border-radius:10px;background:#4745DB;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">M</span>' +
-        '<span class="grow"><b>Merko: ' + esc(k.merko.tenant) + '</b><small class="muted" style="display:block">' + (k.merko.wh ? "Ombor: " + esc(k.merko.whName || "") + " · " + k.merko.linked + " ta mahsulot bog'langan" : "⚠️ Omborni tanlang") + "</small></span></div>" +
-        '<div class="row" style="gap:6px;flex-wrap:wrap">' + (k.merko.wh ? '<button type="button" class="btn dark" data-sk="mauto" style="min-height:40px">🔗 Shtrix-kod bo\'yicha avtomatik bog\'lash</button>' : "") +
-        '<button type="button" class="chip" data-sk="mwh">🏬 Ombor</button><button type="button" class="chip" data-sk="moff">Uzish</button></div>' +
-        '<small class="muted">Qoldiq Merko omboridan olinadi. Marketdagi sotuvlar Merko\'ga sotuv bo\'lib tushadi.</small></div>';
-    } else {
-      h += '<div class="card col" style="gap:4px"><b>🔗 Merko bilan ulash</b><small class="muted">Merko → Sozlamalar → Ilovalar → MarketHub → «Ulash». Shunda qoldiq Merko omboridan olinadi va marketdagi sotuvlar Merko\'ga tushadi.</small></div>';
+    // 2) Merko kartasi
+    if (mk) {
+      h += '<div class="card row" style="gap:12px"><span class="mklogo"><img src="' + MERKO_LOGO + '" alt="Merko"></span><span class="grow"><b>Merko · ' + esc(mk.tenant) + "</b><small>" + (mk.wh ? "Ombor: " + esc(mk.whName || "") : "Ombor tanlanmagan") + "</small></span>" +
+        '<button type="button" class="chip sm" data-sk="mwh">Ombor</button><button type="button" class="chip sm" data-sk="moff" aria-label="Merko\'ni uzish">Uzish</button></div>';
     }
-    h += '<div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + ["uz", "oz", "wb"].map(function (m) {
-      return '<div class="tile"><b>' + (k.total[m] - k.free[m]) + "/" + k.total[m] + "</b><span>" + MPL[m] + " bog'langan</span></div>";
-    }).join("") + "</div>";
-    if (!k.merko) {
-      if (k.free.uz) h += '<button type="button" class="btn dark" data-sk="bulk">➕ Uzum\'dagi qoldig\'i bor ' + "kartochkalardan mahsulot yaratish</button>";
-      h += '<button type="button" class="btn" data-sk="new">➕ Kartochkadan bitta mahsulot qo\'shish</button>';
-    } else {
-      var unl = k.items.filter(function (m) { return !m.merko; }).length;
-      if (unl) h += '<div class="warn" style="font-size:12px">⚠️ ' + unl + " ta mahsulot Merko'ga bog'lanmagan — ular sinxronlanmaydi. Har birini bosib Merko mahsulotini tanlang.</div>";
-    }
-    h += '<input id="skq" class="inp" placeholder="Mahsulot qidirish" value="' + esc(S.skQ) + '" style="width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px">';
+    // 3) Bog'lanish holati — progress
+    h += '<div class="card col" style="gap:10px"><b style="font-size:14px">Marketdagi kartochkalar</b>' + ["uz", "oz", "wb"].filter(function (m) { return k.total[m]; }).map(function (m) {
+      var done = k.total[m] - k.free[m], p = Math.round((done / Math.max(1, k.total[m])) * 100);
+      return '<div class="prg"><span class="row" style="justify-content:space-between"><span class="row" style="gap:8px">' + mark(m === "uz" ? "uzum" : m === "oz" ? "ozon" : "wb", 22) + "<b>" + MPL[m] + '</b></span><small><b>' + done + "</b> / " + k.total[m] + " bog'langan</small></span><i><em style=\"width:" + p + '%"></em></i></div>';
+    }).join("") + (!mk ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (k.free.uz ? '<button type="button" class="btn dark sm" data-sk="bulk">➕ Uzum kartochkalaridan yaratish</button>' : "") + '<button type="button" class="btn sm" data-sk="new">➕ Bitta qo\'shish</button></div>' : "") + "</div>";
+    if (!items.length) return h + '<div class="empty">Hali mahsulot yo\'q.<br>Uzum kartochkalaridan yarating, keyin Ozon va WB kartochkasini bog\'lang.</div>';
+    // 4) Filtr va qidiruv
+    var unl = mk ? items.filter(function (m) { return !m.merko; }).length : 0;
+    var zero = items.filter(function (m) { return !m.qty; }).length;
+    var nol = items.filter(function (m) { return m.links.length < 2; }).length;
+    var F = S.skF || "all";
+    var fl = [["all", "Hammasi", items.length]];
+    if (mk) fl.push(["nm", "Merko'siz", unl]);
+    fl.push(["zero", "Tugagan", zero], ["one", "1 marketda", nol]);
+    h += '<div class="chips skf">' + fl.map(function (f) { return '<button type="button" class="chip' + (F === f[0] ? " on" : "") + '" data-skf="' + f[0] + '">' + f[1] + ' <span class="tcnt' + (f[2] ? " has" : "") + '">' + f[2] + "</span></button>"; }).join("") + "</div>";
+    h += '<input id="skq" class="inp" type="search" placeholder="Nomi, artikul yoki shtrix-kod" value="' + esc(S.skQ) + '" style="width:100%;min-height:44px">';
     var q = S.skQ.trim().toLowerCase();
-    var list = k.items.filter(function (m) { return !q || (m.name + " " + m.links.map(function (l) { return l.code + " " + l.title; }).join(" ")).toLowerCase().indexOf(q) >= 0; });
-    if (!k.items.length) return h + '<div class="empty">Hali mahsulot yo\'q.<br>Yuqoridagi tugma bilan Uzum kartochkalaridan yarating, keyin har biriga Ozon va WB kartochkasini bog\'lang.</div>';
-    h += '<div class="lbl">Mahsulotlar · ' + list.length + "</div>";
+    var list = items.filter(function (m) {
+      if (F === "nm" && m.merko) return false;
+      if (F === "zero" && m.qty) return false;
+      if (F === "one" && m.links.length >= 2) return false;
+      return !q || (m.name + " " + m.links.map(function (l) { return l.code + " " + l.title; }).join(" ")).toLowerCase().indexOf(q) >= 0;
+    });
+    if (!list.length) return h + '<div class="empty">Hech narsa topilmadi</div>';
     h += list.slice(0, 150).map(function (m) {
       var miss = ["uz", "oz", "wb"].filter(function (mp) { return !m.links.some(function (l) { return l.mp === mp; }); });
       var diff = m.links.some(function (l) { return l.qty != null && l.qty !== m.qty; });
-      return '<div class="card col" style="gap:8px;' + (m.on ? "" : "opacity:.55") + '">' +
-        '<div class="row" style="gap:10px;align-items:flex-start">' + (m.img ? '<img src="' + esc(m.img) + '" alt="" style="width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none">' : "") +
-        '<span class="grow" style="min-width:0"><b style="font-size:14px;line-height:1.3;display:block">' + esc(m.name) + "</b>" +
-        (diff && k.conf.on ? '<small style="color:var(--amb)">⏳ marketlarga yozilmoqda</small>' : "") +
-        (k.merko ? (m.merko ? '<button type="button" data-sk="mlink" data-id="' + m.id + '" style="display:block;border:0;background:none;padding:2px 0 0;text-align:left;font-size:12px;color:#4745DB;font-weight:600">M · ' + esc(m.merko.name || "Merko") + "</button>" : '<button type="button" data-sk="mlink" data-id="' + m.id + '" style="display:block;border:0;background:none;padding:2px 0 0;text-align:left;font-size:12px;color:var(--amb);font-weight:600">⚠️ Merko\'ga bog\'lanmagan — bog\'lash</button>') : "") + "</span>" +
-        '<button type="button" data-sk="qty" data-id="' + m.id + '" style="flex:none;min-width:56px;padding:6px 10px;border-radius:12px;border:0;background:' + (m.qty ? "var(--acc-soft)" : "var(--red-soft)") + ";color:" + (m.qty ? "var(--acc-ink)" : "var(--red)") + ';font-weight:800;font-size:20px">' + m.qty + "</button></div>" +
-        '<div class="col" style="gap:5px">' + m.links.map(function (l) {
-          return '<div class="row" style="gap:6px;font-size:12px">' + mpBadge(l.mp, l.shop) + '<span class="grow muted" style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(l.code || l.title) + "</span><b>" + (l.qty == null ? "—" : l.qty) + "</b>" +
-            '<button type="button" data-sk="unlink" data-id="' + m.id + '" data-k="' + esc(l.k) + '" aria-label="Uzish" style="border:0;background:none;color:var(--mute);font-size:16px;padding:0 4px">×</button></div>';
-        }).join("") + "</div>" +
-        '<div class="row" style="gap:6px;flex-wrap:wrap">' +
-        (k.merko && m.merko ? "" : '<button type="button" class="chip" data-sk="add" data-id="' + m.id + '" data-n="-1">−1</button><button type="button" class="chip" data-sk="add" data-id="' + m.id + '" data-n="1">+1</button>') +
-        '<button type="button" class="chip" data-sk="link" data-id="' + m.id + '">🔗 Bog\'lash' + (miss.length ? " (" + miss.map(function (x) { return MPL[x]; }).join(", ") + ")" : "") + "</button>" +
-        '<button type="button" class="chip" data-sk="more" data-id="' + m.id + '">⋯</button></div></div>';
+      var lockQ = mk && m.merko;
+      return '<div class="card col skit' + (m.on ? "" : " off") + '">' +
+        '<div class="row" style="gap:12px;align-items:flex-start">' + (m.img ? '<img src="' + esc(m.img) + '" alt="" class="skimg">' : '<span class="skimg ph">' + ic("box", 18) + "</span>") +
+        '<span class="grow" style="min-width:0"><b class="nm">' + esc(m.name) + "</b>" +
+        (mk ? (m.merko ? '<button type="button" class="mtag ok" data-sk="mlink" data-id="' + m.id + '">' + ic("link", 12) + " Merko: " + esc(m.merko.name || "") + "</button>" : '<button type="button" class="mtag warn" data-sk="mlink" data-id="' + m.id + '">Merko\'ga bog\'lash →</button>') : "") +
+        (diff && k.conf.on ? '<small style="color:var(--amb)">⏳ marketlarga yozilmoqda</small>' : "") + "</span>" +
+        '<button type="button" class="skq' + (m.qty ? "" : " z") + '" data-sk="qty" data-id="' + m.id + '" aria-label="Qoldiq">' + "<b>" + m.qty + "</b><small>" + (lockQ ? "Merko" : "dona") + "</small></button></div>" +
+        '<div class="mps">' + m.links.map(function (l) {
+          return '<span class="mpx">' + mpBadge(l.mp, l.shop) + '<span class="cd">' + esc(l.code || l.title) + "</span><b>" + (l.qty == null ? "—" : l.qty) + "</b>" +
+            '<button type="button" data-sk="unlink" data-id="' + m.id + '" data-k="' + esc(l.k) + '" aria-label="Kartochkani uzish">×</button></span>';
+        }).join("") +
+        (miss.length ? '<button type="button" class="mpadd" data-sk="link" data-id="' + m.id + '">+ ' + miss.map(function (x) { return MPL[x]; }).join(", ") + "</button>" : "") + "</div>" +
+        (lockQ ? "" : '<div class="row" style="gap:6px"><button type="button" class="chip sm" data-sk="add" data-id="' + m.id + '" data-n="-1">−1</button><button type="button" class="chip sm" data-sk="add" data-id="' + m.id + '" data-n="1">+1</button><span class="grow"></span><button type="button" class="chip sm" data-sk="more" data-id="' + m.id + '" aria-label="Boshqa amallar">⋯</button></div>') +
+        "</div>";
     }).join("");
-    if ((k.log || []).length) h += '<div class="lbl">Oxirgi o\'zgarishlar</div><div class="card col" style="gap:4px;font-size:12px">' + k.log.map(function (r) { return '<div class="row" style="gap:8px"><span class="muted" style="flex:none">' + fmtAgo(r.t) + "</span><span>" + esc(r.m) + "</span></div>"; }).join("") + "</div>";
+    if (list.length > 150) h += '<div class="muted" style="text-align:center;font-size:13px">Yana ' + (list.length - 150) + " ta — qidiruvdan foydalaning</div>";
+    if ((k.log || []).length) h += '<div class="lbl">Oxirgi o\'zgarishlar</div><div class="card col" style="gap:6px;font-size:12.5px">' + k.log.map(function (r) { return '<div class="row" style="gap:8px;align-items:flex-start"><span class="muted" style="flex:none;min-width:74px">' + fmtAgo(r.t) + "</span><span>" + esc(r.m) + "</span></div>"; }).join("") + "</div>";
+    h += '<details class="card skhelp"><summary><b>Qanday ishlaydi?</b></summary><ol>' +
+      "<li>Har bir mahsulot — bitta qoldiq. U Uzum, Ozon va WB kartochkalariga bog'lanadi.</li>" +
+      (mk ? "<li>Qoldiq Merko omboridan olinadi. Merko'da kirim qilsangiz — marketlarda ham ko'payadi.</li><li>Marketda sotilsa — Merko'da sotuv bo'lib yoziladi va qoldiq kamayadi.</li>" : "<li>Sonni shu yerda o'zgartirasiz — bot uni hamma marketga yozadi.</li><li>Marketda sotilsa — qoldiq o'zi kamayadi.</li>") +
+      "<li>Sinxronlash har 3 daqiqada ishlaydi.</li></ol></details>";
     return h;
   }
   /** Pastdan chiqadigan oyna */
@@ -654,6 +719,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     load(ov);
   }
   function stockClick(d, b) {
+    if (d.skf) { S.skF = d.skf; render(); return true; }
     if (!d.sk) return false;
     var m = d.id ? skMaster(d.id) : null;
     if (d.sk === "toggle") {
