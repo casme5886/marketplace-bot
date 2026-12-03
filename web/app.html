@@ -1209,7 +1209,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       h += g.map(function (o) {
         var di = dueInfo(o.deadline);
         return '<div class="card col ocard ' + (S.ordTab !== "sent" ? di.cls : "") + '" data-oc="' + o.mp + "|" + esc(o.id) + '" style="gap:10px"><div class="row" style="gap:10px">' + mark(o.mp, 32) +
-          '<span class="grow"><b style="font-size:14px">' + esc(MPN[o.mp]) + " · " + esc(o.shop) + '</b><small>№ ' + esc(o.id) + "</small></span>" +
+          '<span class="grow"><b style="font-size:14px">' + esc(MPN[o.mp]) + (o.shop && o.shop !== MPN[o.mp] && o.shop !== "Ozon" ? " · " + esc(o.shop) : "") + '</b><small>№ ' + esc(o.id) + "</small></span>" +
           (o.deadline && S.ordTab !== "sent" ? '<span class="dpill ' + di.cls + '">' + esc(fmtDue(o.deadline)) + "</span>" : "") + "</div>" +
           '<div class="col" style="gap:4px">' + o.items.map(function (it) { return '<div class="it"><em>×' + it.qty + "</em><span>" + esc(it.name) + "</span></div>"; }).join("") + "</div>" +
           '<div class="row" style="justify-content:space-between"><span style="font-weight:700;font-size:15px">' + money(o.price, o.cur) + "</span>" +
