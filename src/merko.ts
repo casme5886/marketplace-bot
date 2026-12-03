@@ -1,0 +1,105 @@
+import type { Env } from "./types";
+
+/**
+ * 🔗 Merko (SRM) ulanishi — FBS qoldiqning yagona manbai.
+ * Merko → Sozlamalar → Ilovalar → MarketHub → «Ulash» bosilganda Mini App `startapp=merko_<kod>` bilan ochiladi;
+ * kod Merko'da API kalitga almashtiriladi va shu yerda saqlanadi.
+ */
+export interface MerkoConn {
+  base: string;
+  key: string;
+  tenant: string;
+  wh?: string;
+  whName?: string;
+  t: number;
+}
+export interface MerkoProduct {
+  id: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+}
+
+const K = "merko:conn";
+export const merkoBase = (env: Env) => String((env as any).MERKO_URL || "https://app.merko.uz").replace(/\/+$/, "");
+export async function getMerko(env: Env): Promise<MerkoConn | null> {
+  const r = await env.STATE.get(K);
+  return r ? (JSON.parse(r) as MerkoConn) : null;
+}
+export const saveMerko = (env: Env, c: MerkoConn) => env.STATE.put(K, JSON.stringify(c));
+export const dropMerko = (env: Env) => env.STATE.delete(K);
+
+export class MerkoError extends Error {
+  constructor(msg: string, public status: number, public code: string) {
+    super(msg);
+  }
+}
+
+async function req<T = any>(c: Pick<MerkoConn, "base" | "key">, path: string, init: RequestInit = {}): Promise<T> {
+  const r = await fetch(c.base + path, {
+    ...init,
+    headers: { authorization: `Bearer ${c.key}`, "content-type": "application/json", accept: "application/json", ...(init.headers ?? {}) },
+  });
+  const t = await r.text();
+  let j: any = null;
+  try {
+    j = t ? JSON.parse(t) : null;
+  } catch {}
+  if (!r.ok) throw new MerkoError(`Merko: ${j?.error?.message ?? `${r.status} ${t.slice(0, 120)}`}`, r.status, j?.error?.code ?? "");
+  return j as T;
+}
+
+/** Bir martalik kodni API kalitga almashtirish */
+export async function merkoExchange(env: Env, code: string): Promise<MerkoConn> {
+  const base = merkoBase(env);
+  const r = await fetch(base + "/api/v1/connect/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.api_key) throw new Error(j?.error?.message ?? `Merko ${r.status}`);
+  const c: MerkoConn = { base, key: String(j.api_key), tenant: String(j.tenant?.name ?? "Merko"), t: Date.now() };
+  const whs = await merkoWarehouses(c).catch(() => []);
+  const active = whs.filter((w) => w.active);
+  if (active.length === 1) {
+    c.wh = active[0].id;
+    c.whName = active[0].name;
+  }
+  return c;
+}
+
+export async function merkoWarehouses(c: MerkoConn): Promise<{ id: string; name: string; active: boolean }[]> {
+  const j = await req<{ data: any[] }>(c, "/api/v1/warehouses");
+  return (j.data ?? []).map((w) => ({ id: String(w.id), name: String(w.name ?? "") + (w.branch?.name ? ` · ${w.branch.name}` : ""), active: w.is_active !== false }));
+}
+
+/** Tanlangan ombordagi mavjud (band qilinmagan) qoldiq: product_id → son */
+export async function merkoStock(c: MerkoConn): Promise<Map<string, number>> {
+  if (!c.wh) throw new Error("Merko ombori tanlanmagan");
+  const out = new Map<string, number>();
+  for (let offset = 0; offset < 20000; offset += 200) {
+    const j = await req<{ data: any[] }>(c, `/api/v1/stock?warehouse_id=${encodeURIComponent(c.wh)}&limit=200&offset=${offset}`);
+    for (const s of j.data ?? []) out.set(String(s.product_id), Math.max(0, Math.floor(Number(s.available ?? s.quantity ?? 0))));
+    if ((j.data ?? []).length < 200) break;
+  }
+  return out;
+}
+
+/** Merko mahsulotlari (variant ota-mahsulotlarsiz). q — qisqartirib qidirish ("med jel c") */
+export async function merkoProducts(c: MerkoConn, q = "", max = 5000): Promise<MerkoProduct[]> {
+  const out: MerkoProduct[] = [];
+  for (let offset = 0; offset < max; offset += 200) {
+    const j = await req<{ data: any[] }>(c, `/api/v1/products?limit=200&offset=${offset}${q ? "&q=" + encodeURIComponent(q) : ""}`);
+    for (const p of j.data ?? []) {
+      if (p.is_variant_parent) continue;
+      out.push({ id: String(p.id), sku: String(p.sku ?? ""), barcode: p.barcode ? String(p.barcode) : null, name: String(p.name ?? p.sku ?? "") });
+    }
+    if ((j.data ?? []).length < 200) break;
+  }
+  return out;
+}
+
+/** Marketdagi sotuvni Merko'ga yozish (qoldiq darhol kamayadi). externalId bir xil bo'lsa — qayta yozilmaydi. */
+export async function merkoSale(c: MerkoConn, productId: string, qty: number, externalId: string, comment: string) {
+  return req(c, "/api/v1/orders", {
+    method: "POST",
+    body: JSON.stringify({ external_id: externalId, warehouse_id: c.wh, items: [{ product_id: productId, quantity: qty }], fulfill: true, comment }),
+  });
+}

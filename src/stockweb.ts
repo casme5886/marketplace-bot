@@ -1,5 +1,6 @@
 import type { Env } from "./types";
 import { catalog, forgetLast, loadConf, loadItems, loadLog, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
+import { dropMerko, getMerko, merkoProducts, merkoWarehouses, saveMerko, type MerkoProduct } from "./merko";
 
 /** Mini App «🏬 FBS ombor» API (faqat egasi uchun) */
 
@@ -19,9 +20,11 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const byK = new Map(list.map((l) => [l.k, l]));
     const linked = new Set(items.flatMap((m) => m.links));
     const conf = await loadConf(env);
+    const mk = await getMerko(env);
     return {
       ok: true,
       conf: { on: conf.on, lastRun: conf.lastRun ?? null, lastErr: conf.lastErr ?? [] },
+      merko: mk ? { tenant: mk.tenant, wh: mk.wh ?? null, whName: mk.whName ?? null, linked: items.filter((m) => m.merko).length } : null,
       errs,
       items: items.map((m) => ({ ...m, links: m.links.map((k) => lview(byK.get(k), k)) })),
       free: { uz: list.filter((l) => l.mp === "uz" && !linked.has(l.k)).length, oz: list.filter((l) => l.mp === "oz" && !linked.has(l.k)).length, wb: list.filter((l) => l.mp === "wb" && !linked.has(l.k)).length },
@@ -40,6 +43,17 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const name = m ? m.name + " " + m.links.map((k) => list.find((l) => l.k === k)?.code ?? "").join(" ") : "";
     const scored = c.map((l) => ({ l, s: name ? score(name, l) : 0 })).sort((a, b) => b.s - a.s || (b.l.qty ?? 0) - (a.l.qty ?? 0));
     return { ok: true, list: scored.slice(0, 60).map((x) => ({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100) })) };
+  }
+  if (sub === "/mwh") {
+    const mk = await getMerko(env);
+    if (!mk) throw new Error("Merko ulanmagan");
+    return { ok: true, list: (await merkoWarehouses(mk)).filter((w) => w.active) };
+  }
+  if (sub === "/mprod") {
+    const mk = await getMerko(env);
+    if (!mk) throw new Error("Merko ulanmagan");
+    const list = await merkoProducts(mk, String(q.get("q") ?? "").trim().slice(0, 60), 400);
+    return { ok: true, list: list.slice(0, 60) };
   }
   if (sub !== "/act") throw new Error("Noma'lum so'rov");
   const act = String(body.act ?? "");
@@ -103,9 +117,91 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       await forgetLast(env, [String(body.k)]);
       return { ok: true, msg: "Uzildi" };
     }
+    case "merko_wh": {
+      const mk = await getMerko(env);
+      if (!mk) throw new Error("Merko ulanmagan");
+      const w = (await merkoWarehouses(mk)).find((x) => x.id === String(body.wh));
+      if (!w) throw new Error("Ombor topilmadi");
+      mk.wh = w.id;
+      mk.whName = w.name;
+      await saveMerko(env, mk);
+      return { ok: true, msg: "Ombor: " + w.name + (await sync(items.filter((m) => m.merko).map((m) => m.id))) };
+    }
+    case "merko_off": {
+      await dropMerko(env);
+      for (const m of items) delete m.merko;
+      await saveItems(env, items);
+      return { ok: true, msg: "Merko ulanishi uzildi — qoldiq endi MarketHub'da yuritiladi" };
+    }
+    case "merko_auto": {
+      // Shtrix-kod / artikul bo'yicha Merko mahsulotlariga avtomatik bog'lash (+ yangi mahsulotlar yaratish)
+      const mk = await getMerko(env);
+      if (!mk) throw new Error("Merko ulanmagan");
+      const [prods, { list }] = await Promise.all([merkoProducts(mk), catalog(env)]);
+      const byCode = new Map<string, MerkoProduct>();
+      for (const p of prods) {
+        if (p.barcode) byCode.set(p.barcode.trim().toLowerCase(), p);
+        if (p.sku) byCode.set(p.sku.trim().toLowerCase(), p);
+      }
+      const match = (l: Listing | undefined) => {
+        if (!l) return undefined;
+        for (const c of [l.ref?.barcode, l.code, l.ref?.offer]) {
+          const p = c ? byCode.get(String(c).trim().toLowerCase()) : undefined;
+          if (p) return p;
+        }
+        return undefined;
+      };
+      const byK = new Map(list.map((l) => [l.k, l]));
+      let linkedOld = 0, created = 0, attached = 0;
+      for (const m of items) {
+        if (m.merko) continue;
+        const p = m.links.map((k) => match(byK.get(k))).find(Boolean);
+        if (p) {
+          m.merko = { pid: p.id, name: p.name };
+          linkedOld++;
+        }
+      }
+      const linked = new Set(items.flatMap((m) => m.links));
+      const byPid = new Map(items.filter((m) => m.merko).map((m) => [m.merko!.pid, m]));
+      for (const l of list) {
+        if (linked.has(l.k)) continue;
+        const p = match(l);
+        if (!p) continue;
+        let m = byPid.get(p.id);
+        if (m) {
+          m.links.push(l.k);
+          attached++;
+        } else {
+          m = { id: Math.random().toString(36).slice(2, 10), name: p.name.slice(0, 80), qty: 0, links: [l.k], on: true, img: l.img, merko: { pid: p.id, name: p.name } };
+          items.push(m);
+          byPid.set(p.id, m);
+          created++;
+        }
+        linked.add(l.k);
+        await forgetLast(env, [l.k]);
+      }
+      await saveItems(env, items);
+      const r = conf.on ? await stockSync(env, { force: true, manual: true }) : null;
+      return { ok: true, msg: `Merko bilan bog'landi: ${linkedOld} ta mahsulot, ${created} ta yangi, ${attached} ta kartochka qo'shildi` + (r?.errors.length ? " · ⚠️ " + r.errors[0] : "") };
+    }
+    case "merko_link": {
+      const m = find(String(body.id));
+      const pid = String(body.pid ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(pid)) throw new Error("Merko mahsuloti noto'g'ri");
+      m.merko = { pid, name: String(body.name ?? "").slice(0, 120) };
+      await saveItems(env, items);
+      return { ok: true, msg: "Merko mahsulotiga bog'landi" + (await sync([m.id])) };
+    }
+    case "merko_unlink": {
+      const m = find(String(body.id));
+      delete m.merko;
+      await saveItems(env, items);
+      return { ok: true, msg: "Merko'dan uzildi — bu mahsulot qoldig'i MarketHub'da yuritiladi" };
+    }
     case "set":
     case "add": {
       const m = find(String(body.id));
+      if (m.merko && (await getMerko(env))) throw new Error("Bu mahsulot qoldig'i Merko'dan olinadi — sonni Merko'da (kirim/inventarizatsiya) o'zgartiring");
       const n = Math.round(Number(body.n));
       if (!Number.isFinite(n)) throw new Error("Son noto'g'ri");
       m.qty = Math.max(0, act === "set" ? n : m.qty + n);

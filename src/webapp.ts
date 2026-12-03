@@ -19,6 +19,7 @@ import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWeb
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } from "./orders";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
+import { merkoExchange, saveMerko } from "./merko";
 import { wbEnabled } from "./wb";
 import { bookings } from "./booklog";
 import { getStats, periodRange, type PeriodKey } from "./stats";
@@ -872,8 +873,18 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/fbs/split":
       case "/api/fbs/split/create":
         return json(await fbsApi(env, v, url.pathname.slice(8), q, body));
+      case "/api/merko/connect": {
+        if (!(await isOwner(env, v))) return fail("Merko'ga faqat MarketHub egasi ulana oladi", 403);
+        const code = String(body.code ?? "").trim();
+        if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return fail("Ulash kodi noto'g'ri", 400);
+        const c = await merkoExchange(env, code);
+        await saveMerko(env, c);
+        return json({ ok: true, msg: `✅ Merko ulandi: ${c.tenant}`, needWh: !c.wh });
+      }
       case "/api/stock":
       case "/api/stock/cand":
+      case "/api/stock/mwh":
+      case "/api/stock/mprod":
       case "/api/stock/act":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json(await stockApi(env, url.pathname.slice(10), q, body));

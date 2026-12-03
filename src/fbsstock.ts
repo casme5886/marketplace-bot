@@ -1,5 +1,6 @@
 import type { Env } from "./types";
 import { uzumAccounts, uzumGet, uzumShops } from "./uzum";
+import { getMerko, merkoSale, merkoStock, MerkoError } from "./merko";
 
 /**
  * 🏬 Umumiy FBS ombor.
@@ -28,6 +29,8 @@ export interface Master {
   on: boolean;
   low?: number;
   img?: string;
+  /** Merko'dagi mahsulot — bog'langan bo'lsa qoldiq Merko'dan olinadi */
+  merko?: { pid: string; name: string };
 }
 interface Conf {
   on: boolean;
@@ -392,9 +395,61 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
   const log: string[] = [];
   const pushes: Push[] = [];
   const touched = new Map<string, Master>();
+  const errors0: string[] = [];
+  // 🔗 Merko ulangan bo'lsa — qoldiqning yagona manbai Merko ombori
+  const mk = await getMerko(env);
+  let mStock: Map<string, number> | null = null;
+  if (mk?.wh && items.some((m) => m.merko)) {
+    try {
+      mStock = await merkoStock(mk);
+    } catch (e) {
+      errors0.push((e as Error).message);
+    }
+  }
   for (const m of items) {
     if (!m.on || !m.links.length) continue;
     if (opts.only && !opts.only.includes(m.id)) continue;
+    if (m.merko && mk?.wh) {
+      if (!mStock) continue; // Merko o'qilmadi — bu aylanishda tegmaymiz (keyingisida davom etadi)
+      let sold = 0, back = 0;
+      for (const k of m.links) {
+        const l = byK.get(k);
+        if (!l || l.qty == null || last[k] == null) continue;
+        const d = l.qty - last[k];
+        if (d < 0) {
+          sold += -d;
+          log.push(`🛒 ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} ${d} → Merko`);
+        } else if (d > 0) back += d;
+      }
+      let qty = mStock.get(m.merko.pid) ?? 0;
+      if (sold > 0) {
+        // Bir xil holat → bir xil raqam: javob yo'qolib qayta yuborilsa ham Merko ikki marta yozmaydi
+        const ext = `mh-${m.id}-${m.links.map((k) => last[k] ?? "x").join(".")}`;
+        try {
+          await merkoSale(mk, m.merko.pid, sold, ext, `MarketHub: marketdagi FBS sotuv (${sold} ta)`);
+          qty = Math.max(0, qty - sold);
+        } catch (e) {
+          if (e instanceof MerkoError && e.status === 409) {
+            errors0.push(`${m.name}: Merko'da qoldiq yetmadi — sotuv yozilmadi`);
+            qty = 0;
+          } else {
+            errors0.push(`${m.name}: ${(e as Error).message}`);
+            continue; // keyingi aylanishda qayta urinadi (last o'zgarmaydi)
+          }
+        }
+      }
+      if (back > 0) log.push(`↩️ ${m.name}: marketda +${back} (bekor/qaytish) — Merko'da qaytarishni qiling`);
+      const before = m.qty;
+      m.qty = qty;
+      const need = opts.force || sold > 0 || before !== qty || m.links.some((k) => last[k] == null || (byK.get(k)?.qty != null && byK.get(k)!.qty !== qty));
+      if (!need) continue;
+      if (before !== m.qty) touched.set(m.id, m);
+      for (const k of m.links) {
+        const l = byK.get(k);
+        if (l && l.qty != null) pushes.push({ l, qty: m.qty });
+      }
+      continue;
+    }
     let delta = 0;
     for (const k of m.links) {
       const l = byK.get(k);
@@ -416,7 +471,7 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
     }
   }
   const res = await pushAll(env, conf, pushes);
-  const errors = [...errs];
+  const errors = [...errs, ...errors0];
   for (const p of pushes) {
     const err = res.get(p.l.k);
     if (err) {
