@@ -729,7 +729,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var h = '<div class="row" style="justify-content:space-between"><div class="row"><img class="lg" src="'+MH_LOGO+'" alt="MarketHub"><div style="min-width:0"><div style="font-family:var(--fd);font-weight:700;font-size:18px">MarketHub</div><div class="muted" style="font-size:12px;white-space:nowrap">Uzum · Ozon · WB — bitta ilovada</div></div></div><div class="row" style="gap:8px">' + subPill() + '<button type="button" class="chip" data-go="ntf" aria-label="Xabarlar" style="padding:0 10px;position:relative">' + ic("bell", 18) + (S.ntfNew ? '<em class="bdot"></em>' : "") + "</button></div></div>";
     var hr = new Date(Date.now() + 5 * 3600e3).getUTCHours();
     var hi = hr < 5 ? "Xayrli tun" : hr < 11 ? "Xayrli tong" : hr < 17 ? "Xayrli kun" : "Xayrli kech";
-    var nm = (me.fullName || me.name || "").split(" ")[0];
+    var nm = me.fullName || me.name || ""; if (!/^(Bosh|Admin)/i.test(nm)) nm = nm.split(" ")[0];
     h += '<div class="greet"><b>' + hi + (nm ? ", " + esc(nm) : "") + '</b><small>' + esc(fmtToday()) + "</small></div>";
     if (!me.staff && !me.shops.length) h += noShopCard();
 
