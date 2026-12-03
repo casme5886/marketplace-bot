@@ -409,6 +409,9 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
   for (const m of items) {
     if (!m.on || !m.links.length) continue;
     if (opts.only && !opts.only.includes(m.id)) continue;
+    // Merko ulangan bo'lsa — Merko'ga bog'lanmagan mahsulot umuman sinxronlanmaydi (qoldiq faqat Merko'dan)
+    if (mk && !m.merko) continue;
+    if (mk && !mk.wh) continue;
     if (m.merko && mk?.wh) {
       if (!mStock) continue; // Merko o'qilmadi — bu aylanishda tegmaymiz (keyingisida davom etadi)
       let sold = 0, back = 0;

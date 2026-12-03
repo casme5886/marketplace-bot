@@ -90,6 +90,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       return { ok: true, msg: "Mahsulot qo'shildi", id: m.id };
     }
     case "bulk": {
+      if (await getMerko(env)) throw new Error("Merko ulangan — mahsulotlar Merko'dan bog'lanadi («Shtrix-kod bo'yicha avtomatik bog'lash»)");
       // Uzum'dagi FBS qoldig'i bor, bog'lanmagan hamma kartochkadan mahsulot yaratish
       const { list } = await catalog(env);
       const linked = new Set(items.flatMap((m) => m.links));

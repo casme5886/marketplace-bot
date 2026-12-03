@@ -429,8 +429,13 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     h += '<div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + ["uz", "oz", "wb"].map(function (m) {
       return '<div class="tile"><b>' + (k.total[m] - k.free[m]) + "/" + k.total[m] + "</b><span>" + MPL[m] + " bog'langan</span></div>";
     }).join("") + "</div>";
-    if (k.free.uz) h += '<button type="button" class="btn dark" data-sk="bulk">➕ Uzum\'dagi qoldig\'i bor ' + "kartochkalardan mahsulot yaratish</button>";
-    h += '<button type="button" class="btn" data-sk="new">➕ Kartochkadan bitta mahsulot qo\'shish</button>';
+    if (!k.merko) {
+      if (k.free.uz) h += '<button type="button" class="btn dark" data-sk="bulk">➕ Uzum\'dagi qoldig\'i bor ' + "kartochkalardan mahsulot yaratish</button>";
+      h += '<button type="button" class="btn" data-sk="new">➕ Kartochkadan bitta mahsulot qo\'shish</button>';
+    } else {
+      var unl = k.items.filter(function (m) { return !m.merko; }).length;
+      if (unl) h += '<div class="warn" style="font-size:12px">⚠️ ' + unl + " ta mahsulot Merko'ga bog'lanmagan — ular sinxronlanmaydi. Har birini bosib Merko mahsulotini tanlang.</div>";
+    }
     h += '<input id="skq" class="inp" placeholder="Mahsulot qidirish" value="' + esc(S.skQ) + '" style="width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px">';
     var q = S.skQ.trim().toLowerCase();
     var list = k.items.filter(function (m) { return !q || (m.name + " " + m.links.map(function (l) { return l.code + " " + l.title; }).join(" ")).toLowerCase().indexOf(q) >= 0; });
