@@ -300,6 +300,7 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .fbar .grow b{font-size:14.5px}
 .fbar .grow small{font-size:12px;color:var(--mute)}
 .fbar .cta{width:auto;min-height:46px;padding:0 18px;font-size:15px;flex:none}
+.fbar .btn.soft{opacity:.55}
 .fbar .btn.sm{min-height:46px;padding:0 12px}
 @media (max-width:420px){.fbar{flex-wrap:wrap}.fbar .grow{flex-basis:100%}.fbar .btn.sm,.fbar .cta{flex:1}}
 .hscroll{cursor:grab}
@@ -1233,7 +1234,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }).join("") + (list.length > 80 ? '<div class="muted" style="text-align:center;font-size:13px">… yana ' + (list.length - 80) + " ta — tumanni tanlang</div>" : "");
       var ch = chosenPts(), ca = chosenAll(), canSplit = ca.length && F.sel.length > 1 && districtReady();
       h += '<div class="fbar"><span class="grow"><b>' + (F.picked.length ? F.picked.length + " ta joy belgilandi" : (F.split ? ca.length : ch.length) + " ta joy") + "</b><small>" + F.sel.length + " ta buyurtma" + (F.picked.length ? "" : " · " + esc(F.dists.length ? F.dists.length + " ta tuman" : F.region)) + "</small></span>" +
-        '<button type="button" class="btn sm" data-fsplit="1"' + (canSplit ? "" : " disabled") + '>✂️ Bo\'lib topshirish</button>' +
+        '<button type="button" class="btn sm' + (canSplit ? "" : " soft") + '" data-fsplit="1">✂️ Bo\'lib topshirish</button>' +
         '<button type="button" class="cta" data-fstep="auto"' + (ch.length || (F.split && ca.length) ? "" : " disabled") + ">⚡ Avto bron</button></div>";
       if (!canSplit) h += '<small class="muted" style="text-align:center">✂️ Bo\'lib topshirish: ' + (F.sel.length < 2 ? "kamida 2 ta buyurtma tanlang (hozir " + F.sel.length + " ta)" : "avval tumanni tanlang") + "</small>";
       return h;
@@ -1391,7 +1392,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         api("admin/act", { act: d.adm, uid: Number(d.uid), days: Number(d.days) }).then(function (j) { haptic("success"); toast(j.msg); loadAdmin(); }).catch(function (e) { toast(e.message); });
       });
     }
-    if (d.fsplit) { splitLoad(); return true; }
+    if (d.fsplit) {
+      if (F.sel.length < 2) { haptic("warning"); toast("Bo'lib topshirish uchun kamida 2 ta buyurtma kerak. Hozir " + F.sel.length + " ta tanlangan — 1-qadamda (Buyurtmalar) yana belgilang."); return true; }
+      if (!districtReady()) { haptic("warning"); toast("Avval tumanni tanlang — buyurtmalar shu tumandagi yaqin joylarga bo'linadi."); return true; }
+      if (!chosenAll().length) { toast("Avval joyni tanlang"); return true; }
+      splitLoad(); return true;
+    }
     if (d.fminp) { F.minPart = Number(d.fminp); if (F.step === "split") splitLoad(); else render(); return true; }
     if (d.fparts) { F.parts = Number(d.fparts); if (F.step === "split") splitLoad(); else render(); return true; }
     if (d.fsplitopt) { F.split = !F.split; render(); return true; }
