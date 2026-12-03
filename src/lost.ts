@@ -481,8 +481,10 @@ const PROBLEM_UZ: Record<string, string> = {
   "Нет маркировки": "markirovka yo'q",
   "Нет штрихкода": "shtrix-kod yo'q",
   "Не соответствует": "tavsifga mos emas",
+  "Mahsulot yetishmasligi": "kam qabul qilingan (yetishmovchilik)",
+  "Ortiqcha mahsulot": "ortiqcha",
 };
-const isLost = (p: string[]) => !p.length || p.some((x) => /Недостач|shortage|missing/i.test(x));
+const isLost = (p: string[]) => !p.length || p.some((x) => /Недостач|shortage|missing|yetishma|kamomad/i.test(x));
 const problemUz = (p: string[]) => (p.length ? p.map((x) => PROBLEM_UZ[x] ?? x).join(", ") : "yetishmovchilik");
 export type LostMode = "v" | "uz" | "ru";
 

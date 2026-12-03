@@ -831,7 +831,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
           return '<div class="row" style="gap:12px;align-items:flex-start"><span style="font-size:22px;line-height:1.2">' + x[0] + '</span><span class="grow"><b style="font-size:14px">' + x[1] + "</b><small>" + x[2] + "</small></span></div>";
         }).join("") + '<small class="muted">Hozircha Uzum Market bo\'yicha. Ozon va Wildberries keyinroq qo\'shiladi.</small></div>';
     }
-    var fboLost = r.fbo.filter(function (x) { return !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing/i.test(p); }); });
+    var fboLost = r.fbo.filter(function (x) { return !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing|yetishma|kamomad/i.test(p); }); });
     var sum = function (a, f) { return a.reduce(function (t, x) { return t + f(x); }, 0); };
     var missQ = sum(r.missing, function (x) { return x.qty; }), missS = sum(r.missing, function (x) { return x.qty * x.price; });
     var fboQ = sum(fboLost, function (x) { return x.sent - x.got; }), fboS = sum(fboLost, function (x) { return (x.sent - x.got) * x.price; });
@@ -861,7 +861,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
           var it = byInv[k], f = it[0];
           var q = sum(it, function (x) { return x.sent - x.got; }), s2 = sum(it, function (x) { return (x.sent - x.got) * x.price; });
           return '<div class="card col" style="gap:8px"><div class="row" style="justify-content:space-between;gap:8px"><span class="grow"><b>№ ' + esc(f.invoice) + "</b><small>" + esc(f.shop) + " · " + esc(f.date) + '</small></span><span class="dpill late">−' + q + " dona</span></div>" +
-            it.map(function (x) { var lost = !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing/i.test(p); }); return '<div class="row" style="gap:8px;font-size:13px;align-items:flex-start"><span>' + (lost ? "🟡" : "🟠") + '</span><span class="grow" style="min-width:0"><b style="font-size:13px">' + esc(x.sku) + '</b><small class="muted" style="display:block">' + x.sent + " yuborildi → " + x.got + " qabul" + (lost ? "" : " · " + esc(x.problems.join(", "))) + '</small></span><b style="font-size:13px;white-space:nowrap">' + money((x.sent - x.got) * x.price) + "</b></div>"; }).join("") +
+            it.map(function (x) { var lost = !x.problems.length || x.problems.some(function (p) { return /Недостач|shortage|missing|yetishma|kamomad/i.test(p); }); return '<div class="row" style="gap:8px;font-size:13px;align-items:flex-start"><span>' + (lost ? "🟡" : "🟠") + '</span><span class="grow" style="min-width:0"><b style="font-size:13px">' + esc(x.sku) + '</b><small class="muted" style="display:block">' + x.sent + " yuborildi → " + x.got + " qabul" + (lost ? "" : " · " + esc(x.problems.join(", "))) + '</small></span><b style="font-size:13px;white-space:nowrap">' + money((x.sent - x.got) * x.price) + "</b></div>"; }).join("") +
             '<button type="button" class="btn dark" data-ldet="' + esc(k) + '" style="min-height:40px">Tekshirish va murojaat matni</button></div>';
         }).join(""));
     }
