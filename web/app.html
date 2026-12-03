@@ -300,7 +300,10 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .fbar .grow b{font-size:14.5px}
 .fbar .grow small{font-size:12px;color:var(--mute)}
 .fbar .cta{width:auto;min-height:46px;padding:0 18px;font-size:15px;flex:none}
-.fbar .btn.sm{min-height:46px}
+.fbar .btn.sm{min-height:46px;padding:0 12px}
+@media (max-width:420px){.fbar{flex-wrap:wrap}.fbar .grow{flex-basis:100%}.fbar .btn.sm,.fbar .cta{flex:1}}
+.hscroll{cursor:grab;scroll-behavior:smooth}
+.hscroll.drag{cursor:grabbing;scroll-behavior:auto;user-select:none}
 </style>
 </head>
 <body>
@@ -1222,9 +1225,9 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }).join("") + (list.length > 80 ? '<div class="muted" style="text-align:center;font-size:13px">… yana ' + (list.length - 80) + " ta — tumanni tanlang</div>" : "");
       var ch = chosenPts(), ca = chosenAll(), canSplit = ca.length && F.sel.length > 1 && districtReady();
       h += '<div class="fbar"><span class="grow"><b>' + (F.picked.length ? F.picked.length + " ta joy belgilandi" : (F.split ? ca.length : ch.length) + " ta joy") + "</b><small>" + F.sel.length + " ta buyurtma" + (F.picked.length ? "" : " · " + esc(F.dists.length ? F.dists.length + " ta tuman" : F.region)) + "</small></span>" +
-        (F.sel.length > 1 ? '<button type="button" class="btn sm" data-fsplit="1"' + (canSplit ? "" : " disabled") + ' title="' + (districtReady() ? "Bir nechta joyga bo'lib topshirish" : "Avval tumanni tanlang") + '">✂️ Bo\'lish</button>' : "") +
+        '<button type="button" class="btn sm" data-fsplit="1"' + (canSplit ? "" : " disabled") + '>✂️ Bo\'lib topshirish</button>' +
         '<button type="button" class="cta" data-fstep="auto"' + (ch.length || (F.split && ca.length) ? "" : " disabled") + ">⚡ Avto bron</button></div>";
-      if (F.sel.length > 1 && !districtReady()) h += '<small class="muted" style="text-align:center">✂️ Bo\'lib topshirish uchun tumanni tanlang</small>';
+      if (!canSplit) h += '<small class="muted" style="text-align:center">✂️ Bo\'lib topshirish: ' + (F.sel.length < 2 ? "kamida 2 ta buyurtma tanlang (hozir " + F.sel.length + " ta)" : "avval tumanni tanlang") + "</small>";
       return h;
     }
     if (F.step === "slots") {
@@ -2133,6 +2136,29 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var el = document.getElementById("oq");
       if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} }
     }, 250);
+  });
+  // ↔️ Gorizontal ro'yxatlar: sichqoncha g'ildiragi va sudrab surish (kompyuterda)
+  M.addEventListener("wheel", function (e) {
+    var sc = e.target.closest && e.target.closest(".hscroll");
+    if (!sc || sc.scrollWidth <= sc.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault(); sc.scrollLeft += e.deltaY;
+  }, { passive: false });
+  var HD = null;
+  M.addEventListener("pointerdown", function (e) {
+    if (e.pointerType !== "mouse") return;
+    var sc = e.target.closest && e.target.closest(".hscroll");
+    if (sc) HD = { sc: sc, x: e.clientX, l: sc.scrollLeft, moved: false };
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!HD) return;
+    var dx = e.clientX - HD.x;
+    if (!HD.moved && Math.abs(dx) > 5) { HD.moved = true; HD.sc.classList.add("drag"); }
+    if (HD.moved) HD.sc.scrollLeft = HD.l - dx;
+  });
+  window.addEventListener("pointerup", function () {
+    if (!HD) return;
+    var h0 = HD; HD = null; h0.sc.classList.remove("drag");
+    if (h0.moved) { var stop = function (ev) { ev.stopPropagation(); ev.preventDefault(); window.removeEventListener("click", stop, true); }; window.addEventListener("click", stop, true); setTimeout(function () { window.removeEventListener("click", stop, true); }, 50); }
   });
   M.addEventListener("click", function (e) {
     var b = e.target.closest("button");
