@@ -746,7 +746,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     api(mt.mode === "merko" ? "stock/msug" : "stock/lsug?mp=" + mt.mode).then(function (j) { if (S.mt !== mt) return; mt.list = j.list; mt.i = 0; render(); })
       .catch(function (e) { mt.err = e.message; render(); });
   }
-  function mtSure(x) { var c = x.c; return c[0] && c[0].s >= 80 && !c[0].used && (!c[1] || c[0].s - c[1].s >= 8); }
+  function mtSure(x) { var c = x.c; if (!c[0] || c[0].used) return false; var gap = c[1] ? c[0].s - c[1].s : 100; return (c[0].s >= 80 && gap >= 8) || (c[0].s >= 65 && gap >= 20); }
   function mtLeft() { var mt = S.mt; return (mt.list || []).filter(function (x) { return !mt.done[x.id] && !mt.skip[x.id]; }); }
   function vMatch() {
     var mt = S.mt || { mode: "merko" };
@@ -764,7 +764,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var total = mt.list.length, doneN = Object.keys(mt.done).length;
     if (!total) return h + '<div class="empty">' + (mt.mode === "merko" ? "Hamma mahsulot Merko'ga bog'langan ✓" : "Bog'lash uchun mos kartochka topilmadi ✓") + "</div>";
     var sure = left.filter(mtSure);
-    if (sure.length) h += '<div class="card col" style="gap:10px;background:var(--acc-soft);box-shadow:none"><div class="row" style="gap:12px"><span class="ic" style="background:var(--acc);color:#fff">' + ic("check") + '</span><span class="grow"><b>' + sure.length + ' ta ishonchli moslik</b><small>O\'xshashligi 80% dan yuqori — bir bosishda bog\'lash mumkin</small></span></div>' +
+    if (sure.length) h += '<div class="card col" style="gap:10px;background:var(--acc-soft);box-shadow:none"><div class="row" style="gap:12px"><span class="ic" style="background:var(--acc);color:#fff">' + ic("check") + '</span><span class="grow"><b>' + sure.length + ' ta ishonchli moslik</b><small>O\'xshashligi yuqori va boshqa variant yo\'q — bir bosishda bog\'lash mumkin</small></span></div>' +
       '<button type="button" class="btn dark" data-mtall="1">Hammasini tasdiqlash · ' + sure.length + " ta</button></div>";
     var pct = Math.round(((total - left.length) / total) * 100);
     h += '<div class="prg"><span class="row" style="justify-content:space-between"><small><b>' + (total - left.length) + "</b> / " + total + " ko'rib chiqildi</small><small>" + doneN + " ta bog'landi</small></span><i><em style=\"width:" + pct + '%"></em></i></div>';
