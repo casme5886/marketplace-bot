@@ -20,6 +20,8 @@ import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } fr
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
 import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
+import { sendDocument } from "./telegram";
+import { buildAgreement, buildClaim, type ClaimItem, type Seller } from "./claimdoc";
 import { LOST_STEPS, lastLost, lastMonths, lostDetailData, lostProgress, monthLabel, startLostScan } from "./lost";
 import { wbEnabled } from "./wb";
 import { bookings } from "./booklog";
@@ -988,6 +990,44 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/lost/detail": {
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json({ ok: true, ...(await lostDetailData(env, String(q.get("acc") ?? ""), Number(q.get("shop")), Number(q.get("inv")))) });
+      }
+      // 📄 Uzum kompensatsiya hujjatlari (da'vo arizasi + qo'shimcha shartnoma)
+      case "/api/lost/seller": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        if (body && body.seller) {
+          const f = body.seller;
+          const str = (k: string, n = 200) => String(f[k] ?? "").trim().slice(0, n);
+          const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: str("bank"), mfo: str("mfo", 10), address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12) };
+          await env.STATE.put("claim:seller", JSON.stringify(seller));
+          return json({ ok: true, msg: "Rekvizitlar saqlandi", seller });
+        }
+        return json({ ok: true, seller: JSON.parse((await env.STATE.get("claim:seller")) ?? "null") });
+      }
+      case "/api/lost/claim": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const seller = JSON.parse((await env.STATE.get("claim:seller")) ?? "null") as Seller | null;
+        if (!seller || !seller.fio || !seller.inn || !seller.account || !seller.mfo) return fail("Avval rekvizitlarni to'ldiring (F.I.Sh., STIR/JSHSHIR, hisob raqam, MFO)");
+        const items: ClaimItem[] = (Array.isArray(body.items) ? body.items : []).slice(0, 200).map((i: any) => ({
+          name: String(i.name ?? "").slice(0, 200),
+          barcode: String(i.barcode ?? "").slice(0, 40),
+          reason: i.reason === "damage" ? "damage" : "loss",
+          unit: Math.max(0, Math.round(Number(i.unit) || 0)),
+          qty: Math.max(1, Math.round(Number(i.qty) || 1)),
+        }));
+        const which = body.which === "agree" ? "agree" : "claim";
+        if (which === "claim" && !items.length) return fail("Kamida bitta tovarni belgilang");
+        const data = which === "claim" ? buildClaim(seller, items) : buildAgreement(seller);
+        const name = which === "claim" ? "Pretenziya-Uzum.docx" : "Dop-soglashenie-Uzum.docx";
+        const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        const token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+        let bin = "";
+        for (const b of data) bin += String.fromCharCode(b);
+        await env.STATE.put(`lbl:${token}`, JSON.stringify({ data: btoa(bin), mime, name }), { expirationTtl: 1800 });
+        let sent = false;
+        if (body.tg) {
+          await sendDocument(env, v.uid, data, name, mime, which === "claim" ? "📄 Uzum: da'vo arizasi (Претензия) — Word fayl. Shu holicha yuboring." : "📄 Uzum: qo'shimcha shartnoma — chop eting, imzolang, skanerlang. Asl nusxasi 7 ish kunida Uzum ofisiga.").then(() => (sent = true)).catch(() => {});
+        }
+        return json({ ok: true, url: `/lbl/${token}?dl=1`, name, sent });
       }
       case "/api/admin":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);

@@ -323,6 +323,20 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .ic.red{background:var(--red-soft);color:var(--red)}
 .qai .ic.red{color:var(--red)}
 .appeal{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.5;background:var(--bg);border-radius:14px;padding:12px;margin:0;max-height:38vh;overflow:auto}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld span{font-size:13px;font-weight:600}
+.fld small{font-size:11.5px;color:var(--mute)}
+.clit{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:16px;background:var(--bg)}
+.clit:not(.on){opacity:.6}
+.clit .ck{border:2px solid #C7C7CC;background:none;padding:0}
+.clit.on .ck{background:var(--acc);border-color:var(--acc)}
+.clg{display:grid;grid-template-columns:1.6fr .7fr 1fr;gap:6px}
+.clg label{display:flex;flex-direction:column;gap:3px;min-width:0}
+.clg span{font-size:11px;color:var(--mute);font-weight:600}
+.clg .inp{min-height:38px;padding:0 10px;font-size:14px}
+.docr{display:flex;align-items:center;gap:12px}
+.docr .grow small{font-size:12px;color:var(--mute)}
+.olist{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -870,6 +884,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (r.returns.length) h += sec("l-ret", "↩️", "Olib ketilmagan qaytarishlar", "Uzum omborida turibdi — vaqtida olib ketmasangiz pullik saqlash boshlanadi",
       '<div class="grp">' + r.returns.map(function (x) { var pd = x.days !== null && x.days <= 0; return row("№ " + esc(x.id) + " · " + esc(x.type), esc(x.shop) + (x.slot ? " · 🕒 vaqt band" : " · vaqt tanlanmagan"), pd ? "Pullik" : x.days !== null ? x.days + " kun" : "—", pd ? "saqlash boshlangan" : "bepul qoldi", pd ? "tred" : "tamb"); }).join("") + "</div>" +
       '<button type="button" class="btn" data-go="new" style="align-self:flex-start">↩️ Qaytarishga vaqt tanlash</button>');
+    if (missQ + fboQ + defQ) h += '<div class="card col" style="gap:10px;background:var(--acc-soft);box-shadow:none"><div class="row" style="gap:12px"><span class="ic" style="background:var(--acc);color:#fff">' + ic("book") + '</span><span class="grow"><b>Kompensatsiya arizasini tayyorlash</b><small>Uzum talab qiladigan Претензия va qo\'shimcha shartnoma — avtomatik to\'ldiriladi</small></span></div><button type="button" class="btn dark" data-lclaim="1">📄 Hujjatlarni tayyorlash</button></div>';
     var c = r.checked;
     h += '<small class="muted" style="text-align:center">Tekshirildi: ' + c.shops + " do'kon · " + c.skus + " SKU · " + c.invoices + " FBO · " + c.fbsInvoices + " FBS ta'minlash · " + c.returns + " qaytarish</small>";
     if (r.errs.length) h += '<div class="warn" style="font-size:12px">' + r.errs.slice(0, 4).map(esc).join("<br>") + "</div>";
@@ -907,7 +922,125 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
     if (d.lgo !== undefined) { var el = d.lgo && document.getElementById(d.lgo); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); return true; }
     if (d.ldet) { lostDetailSheet(d.ldet); return true; }
+    if (d.lclaim) { claimOpen(); return true; }
     return false;
+  }
+  /* ---------- 📄 Kompensatsiya arizasi (Uzum 6.8-band) ---------- */
+  S.cl = null;
+  function claimOpen() {
+    var r = S.lost && S.lost.report;
+    var items = [];
+    var lostRe = /Недостач|shortage|missing|yetishma|kamomad/i;
+    if (r) {
+      r.missing.forEach(function (x) { items.push({ on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Uzum omborida yo'qolgan" }); });
+      r.fbo.forEach(function (x) { if (!x.problems.length || x.problems.some(function (p) { return lostRe.test(p); })) items.push({ on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.sent - x.got, sell: x.sell || 0, comm: x.comm, price: x.price, src: "FBO № " + x.invoice }); });
+      r.defected.forEach(function (x) { items.push({ on: false, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "damage", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Omborda nuqsonli" }); });
+    }
+    S.cl = { items: items, comm: 20, seller: null, edit: false, busy: "" };
+    items.forEach(function (it) { it.unit = clUnit(it); });
+    go("claim");
+    api("lost/seller").then(function (j) { S.cl.seller = j.seller; S.cl.edit = !j.seller; render(); }).catch(function (e) { toast(e.message); });
+  }
+  function clUnit(it) {
+    var c = it.comm != null ? it.comm : S.cl.comm;
+    return it.sell ? Math.round(it.sell * (1 - c / 100)) : Math.round(it.price || 0);
+  }
+  var SF = [
+    ["fio", "F.I.Sh.", "Kabinetda yuridik ro'yxatdan o'tgan shaxs (MChJ — direktor)"],
+    ["org", "MChJ nomi", "Tashkilotning to'liq yuridik nomi", "mchj"],
+    ["inn", "JSHSHIR / STIR", "YATT — JSHSHIR (14 raqam), MChJ — STIR (9 raqam)"],
+    ["account", "Hisob raqam", "soliq.uz'da YATT/MChJ'ga biriktirilgan asosiy hisob raqam"],
+    ["bank", "Bank", "Hisob raqam ochilgan bank nomi"],
+    ["mfo", "MFO", "Bank kodi (5 raqam)"],
+    ["address", "Manzil", "YATT — ro'yxatdan o'tgan manzil, MChJ — yuridik manzil"],
+    ["oked", "IFUT (ОКЭД)", "Faqat MChJ uchun", "mchj"],
+    ["cert", "Guvohnoma / ro'yxatdan o'tish ID raqami", "YATT hujjatidan", "yatt"],
+    ["offerNo", "Oferta (vositachilik shartnomasi) raqami", "Uzum Seller kabineti → Profil → Hujjatlar"],
+    ["offerDate", "Oferta sanasi", "kk.oo.yyyy, masalan 15.03.2025"]
+  ];
+  function vClaim() {
+    var c = S.cl;
+    var h = '<button type="button" class="chip" data-go="lost" style="align-self:flex-start">← Yo\'qolgan tovarlar</button>' + header("Kompensatsiya arizasi", "Uzum talab qiladigan 2 ta hujjat avtomatik to'ldiriladi (yo'riqnoma, 6.8-band)");
+    if (!c) return h + '<div class="empty">Avval «Yo\'qolgan tovarlar»da qidiruvni bajaring.</div>';
+    // 1) Rekvizitlar
+    var s = c.seller;
+    h += '<div class="card col" style="gap:10px"><div class="row" style="justify-content:space-between"><b style="font-size:16px">1. Rekvizitlaringiz</b>' + (s && !c.edit ? '<button type="button" class="lnk" data-cle="1">Tahrirlash</button>' : "") + "</div>";
+    if (s && !c.edit) {
+      h += '<div class="col" style="gap:3px;font-size:13.5px"><b>' + esc(s.kind === "mchj" ? "MChJ «" + s.org + "»" : "YATT " + s.fio) + '</b><span class="muted">' + (s.kind === "mchj" ? "STIR" : "JSHSHIR") + ": " + esc(s.inn) + " · h/r " + esc(s.account) + " · MFO " + esc(s.mfo) + '</span><span class="muted">Oferta № ' + esc(s.offerNo || "—") + " · " + esc(s.offerDate || "—") + "</span></div>";
+    } else {
+      var f = c.form || s || { kind: "yatt" };
+      var kind = c.kind || f.kind || "yatt";
+      h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-clk="yatt" class="' + (kind === "yatt" ? "on" : "") + '">YATT</button><button type="button" data-clk="mchj" class="' + (kind === "mchj" ? "on" : "") + '">MChJ</button></div>';
+      h += SF.filter(function (x) { return !x[3] || x[3] === kind; }).map(function (x) {
+        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="15.03.2025"' : "") + "><small>" + x[2] + "</small></label>";
+      }).join("");
+      h += '<button type="button" class="btn dark" data-cls="1">Saqlash</button>';
+    }
+    h += "</div>";
+    // 2) Tovarlar
+    var on = c.items.filter(function (i) { return i.on; });
+    var total = on.reduce(function (t, i) { return t + i.unit * i.qty; }, 0);
+    h += '<div class="card col" style="gap:10px"><b style="font-size:16px">2. Tovarlar</b>';
+    if (!c.items.length) h += '<small class="muted">Hisobotda yo\'qolgan tovar yo\'q.</small>';
+    else {
+      h += '<div class="row" style="gap:10px"><span class="grow"><small>Tovon = sotuv narxi − marketplace komissiyasi. Komissiya foizi:</small></span><input class="inp" data-clc="1" inputmode="numeric" value="' + c.comm + '" style="width:72px;min-height:40px;text-align:center"><b>%</b></div>';
+      h += c.items.map(function (it, i) {
+        return '<div class="clit' + (it.on ? " on" : "") + '"><button type="button" class="ck" data-clt="' + i + '" aria-pressed="' + it.on + '">' + (it.on ? ic("check", 14) : "") + '</button><div class="grow col" style="gap:6px;min-width:0"><b style="font-size:13.5px;line-height:1.3">' + esc(it.name) + '</b><small class="muted">' + esc(it.src) + (it.sell ? " · sotuv narxi " + money(it.sell) : "") + "</small>" +
+          '<div class="clg"><label><span>Shtrix-kod</span><input class="inp" data-ci="' + i + '" data-cf="barcode" value="' + esc(it.barcode) + '" placeholder="majburiy"></label><label><span>Soni</span><input class="inp" data-ci="' + i + '" data-cf="qty" inputmode="numeric" value="' + it.qty + '"></label><label><span>Tovon (1 dona)</span><input class="inp" data-ci="' + i + '" data-cf="unit" inputmode="numeric" value="' + it.unit + '"></label></div>' +
+          '<div class="row" style="gap:6px"><button type="button" class="chip sm' + (it.reason === "loss" ? " on" : "") + '" data-clr="' + i + '" data-v="loss">Yo\'qolgan</button><button type="button" class="chip sm' + (it.reason === "damage" ? " on" : "") + '" data-clr="' + i + '" data-v="damage">Shikastlangan</button><span class="grow"></span><b style="font-size:13.5px">' + money(it.unit * it.qty) + "</b></div></div></div>";
+      }).join("");
+      h += '<div class="row" style="justify-content:space-between"><b>' + on.length + ' ta tovar</b><b style="font-size:17px;color:var(--acc)">' + money(total) + "</b></div>";
+    }
+    h += "</div>";
+    // 3) Hujjatlar
+    var ready = s && !c.edit;
+    h += '<div class="card col" style="gap:10px"><b style="font-size:16px">3. Hujjatlar</b>' +
+      '<div class="docr"><span class="ic">' + ic("book") + '</span><span class="grow"><b>Da\'vo arizasi (Претензия)</b><small>Word (.docx) — shu holicha yuboriladi</small></span></div>' +
+      '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cld="claim" style="flex:1"' + (ready && on.length && !c.busy ? "" : " disabled") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cld="claim" data-tg="1" style="flex:1"' + (ready && on.length && !c.busy ? "" : " disabled") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
+      '<div class="docr"><span class="ic amb">' + ic("book") + '</span><span class="grow"><b>Qo\'shimcha shartnoma (Доп. соглашение)</b><small>Chop eting → imzolang → skanerlang (PDF)</small></span></div>' +
+      '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cld="agree" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cld="agree" data-tg="1" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
+      (!ready ? '<small class="muted">Avval rekvizitlarni saqlang.</small>' : "") + "</div>";
+    // Yo'riqnoma
+    h += '<div class="card col" style="gap:8px"><b>Qanday yuboriladi</b><ol class="olist">' +
+      "<li>Da'vo arizasini <b>Word faylicha</b> yuboring — qo'lda to'ldirilgan yoki skanerlangani qabul qilinmaydi.</li>" +
+      "<li>Qo'shimcha shartnomani chop eting, imzolang, skanerlab PDF qiling.</li>" +
+      "<li>Uzum Seller → Yordam xizmati: kompensatsiya so'rovini oching va ikkala faylni biriktiring.</li>" +
+      "<li>Qo'shimcha shartnomaning <b>asl nusxasini 7 ish kuni ichida</b> Uzum ofisiga yetkazing (Toshkent, Yakkasaroy t., Kichik Beshag'och 132A) — qabulxonada «Бизнес поддержка» belgisi bilan qoldiriladi.</li>" +
+      "<li>Fayl noto'g'ri to'ldirilsa yoki asl nusxa yetkazilmasa — tovar topilmaganda ham kompensatsiya to'lanmaydi.</li></ol></div>";
+    return h;
+  }
+  function claimClick(d, b) {
+    var c = S.cl; if (!c) return false;
+    if (d.cle) { c.edit = true; c.form = null; c.kind = c.seller && c.seller.kind; render(); return true; }
+    if (d.clk) { clForm(); c.kind = d.clk; render(); return true; }
+    if (d.cls) {
+      var fm = clForm(); fm.kind = c.kind || (c.seller && c.seller.kind) || "yatt";
+      if (!fm.fio || !fm.inn || !fm.account || !fm.mfo) { toast("F.I.Sh., JSHSHIR/STIR, hisob raqam va MFO majburiy"); return true; }
+      b.disabled = true;
+      api("lost/seller", { seller: fm }).then(function (j) { toast(j.msg); c.seller = j.seller; c.edit = false; c.form = null; render(); }).catch(function (e) { toast(e.message); b.disabled = false; });
+      return true;
+    }
+    if (d.clt) { var it = c.items[Number(d.clt)]; it.on = !it.on; render(); return true; }
+    if (d.clr) { c.items[Number(d.clr)].reason = d.v; render(); return true; }
+    if (d.cld) {
+      var items = c.items.filter(function (i) { return i.on; });
+      if (d.cld === "claim" && items.some(function (i) { return !i.barcode; })) { toast("Har bir tovarning shtrix-kodini kiriting"); return true; }
+      c.busy = d.cld; b.textContent = "Tayyorlanmoqda…"; b.disabled = true;
+      api("lost/claim", { which: d.cld, tg: !!d.tg, items: items.map(function (i) { return { name: i.name, barcode: i.barcode, reason: i.reason, unit: i.unit, qty: i.qty }; }) }).then(function (j) {
+        c.busy = ""; render();
+        if (d.tg) { toast(j.sent ? "✅ Fayl bot chatiga yuborildi" : "Yuborib bo'lmadi — yuklab oling"); if (j.sent) return; }
+        var url = location.origin + j.url;
+        try { if (TG && TG.openLink) TG.openLink(url); else window.open(url, "_blank"); } catch (x) { location.href = url; }
+      }).catch(function (e) { c.busy = ""; toast(e.message); render(); });
+      return true;
+    }
+    return false;
+  }
+  function clForm() {
+    var o = Object.assign({}, S.cl.form || S.cl.seller || {});
+    [].forEach.call(M.querySelectorAll("[data-sf]"), function (el) { o[el.getAttribute("data-sf")] = el.value.trim(); });
+    S.cl.form = o;
+    return o;
   }
   /* ---------- 🧩 Moslashtirish ustasi ---------- */
   S.mt = null;
@@ -1041,7 +1174,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
-    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, claim: vClaim, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     [].forEach.call(M.querySelectorAll(".hscroll[data-hs]"), function (sc) { HSL[sc.getAttribute("data-hs")] = sc.scrollLeft; });
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
     // Gorizontal qatorlar o'z joyida qoladi; tanlangani ko'rinmay qolgan bo'lsagina suriladi
@@ -2273,6 +2406,21 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   /* ---------- Tugmalar ---------- */
   var qT;
   M.addEventListener("input", function (e) {
+    var t = e.target;
+    if (S.cl && t.getAttribute) {
+      if (t.hasAttribute("data-ci")) {
+        var it = S.cl.items[Number(t.getAttribute("data-ci"))], f = t.getAttribute("data-cf");
+        it[f] = f === "barcode" ? t.value.trim() : Math.max(0, Number(t.value.replace(/\D/g, "")) || 0);
+        var tt = t.closest(".clit"); if (tt) { var bb = tt.querySelector(".row b:last-child"); if (bb) bb.textContent = money(it.unit * it.qty); }
+        return;
+      }
+      if (t.hasAttribute("data-clc")) {
+        S.cl.comm = Math.min(90, Math.max(0, Number(t.value) || 0));
+        S.cl.items.forEach(function (i) { i.comm = null; i.unit = clUnit(i); });
+        clearTimeout(S.cl.ct); S.cl.ct = setTimeout(function () { var p0 = t.selectionStart; render(); var el = M.querySelector("[data-clc]"); if (el) { el.focus(); try { el.setSelectionRange(p0, p0); } catch (x) {} } }, 500);
+        return;
+      }
+    }
     if (e.target.id === "skq") {
       S.skQ = e.target.value;
       clearTimeout(qT);
@@ -2326,6 +2474,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.nkind) { S.nw.kind = d.nkind; S.nw.inv = null; if (S.nw.shop) pickShop(S.nw.shop); else render(); return; }
     if (d.kind2) { S.kind = "fbs"; F.step = "orders"; return go("new"); }
     if (fbsClick(d, b)) return;
+    if (claimClick(d, b)) return;
     if (lostClick(d, b)) return;
     if (matchClick(d, b)) return;
     if (stockClick(d, b)) return;

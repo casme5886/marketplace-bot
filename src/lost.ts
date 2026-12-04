@@ -31,6 +31,10 @@ interface FboLoss {
   sent: number;
   got: number;
   price: number;
+  skuId?: number;
+  barcode?: string;
+  sell?: number;
+  comm?: number;
 }
 interface FbsLoss {
   acc: string;
@@ -46,6 +50,9 @@ interface StockLoss {
   title: string;
   qty: number;
   price: number;
+  barcode?: string;
+  sell?: number;
+  comm?: number;
 }
 interface ReturnWait {
   shop: string;
@@ -66,7 +73,7 @@ interface Report {
   errs: string[];
 }
 
-const KEYP = "lost:report:v5";
+const KEYP = "lost:report:v6";
 const keyOf = (months: string[]) => `${KEYP}:${[...months].sort().join(",")}`;
 
 /* ---------- Oylar ---------- */
@@ -160,6 +167,8 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
                   sent: q,
                   got: ac,
                   price: Number(k.purchasePrice ?? p.purchasePrice ?? 0),
+                  skuId: Number(k.id ?? k.skuId ?? 0),
+                  barcode: k.barcode ? String(k.barcode) : p.barcode ? String(p.barcode) : undefined,
                 });
               }
             }
@@ -176,7 +185,9 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
 
-  // 2) Ombordagi qoldiqlar: Uzum belgilagan yo'qolgan / nuqsonli
+  // 2) Ombordagi qoldiqlar: Uzum belgilagan yo'qolgan / nuqsonli (+ SKU ma'lumoti: shtrix-kod, sotuv narxi, komissiya)
+  const skuInfo = new Map<number, { barcode?: string; sell?: number; comm?: number }>();
+  const pct = (v: any) => (v == null || v === "" || !isFinite(Number(v)) ? undefined : Number(v) > 1 ? Number(v) : Number(v) * 100);
   for (const { acc: a, shops } of all) {
     for (const s of shops) {
       progress(1, s.name);
@@ -187,7 +198,13 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
           for (const p of list) {
             for (const k of p.skuList ?? []) {
               rep.checked.skus++;
-              const row = { shop: s.name, sku: String(k.skuFullTitle ?? k.skuTitle ?? ""), title: String(k.productTitle ?? p.title ?? ""), price: Number(k.purchasePrice ?? k.price ?? 0) };
+              const info = {
+                barcode: k.barcode ? String(k.barcode) : k.barCode ? String(k.barCode) : undefined,
+                sell: Number(k.price ?? k.sellPrice ?? k.fullPrice ?? 0) || undefined,
+                comm: pct(k.commission ?? k.commissionPercent ?? p.commission ?? p.commissionPercent),
+              };
+              for (const id of [k.skuId, k.id]) if (id) skuInfo.set(Number(id), info);
+              const row = { shop: s.name, sku: String(k.skuFullTitle ?? k.skuTitle ?? ""), title: String(k.productTitle ?? p.title ?? ""), price: Number(k.purchasePrice ?? k.price ?? 0), ...info };
               if (Number(k.quantityMissing ?? 0) > 0) rep.missing.push({ ...row, qty: Number(k.quantityMissing) });
               if (Number(k.quantityDefected ?? 0) > 0) rep.defected.push({ ...row, qty: Number(k.quantityDefected) });
             }
@@ -197,6 +214,15 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
       } catch (e) {
         rep.errs.push(`Qoldiq ${s.name}: ${(e as Error).message.slice(0, 100)}`);
       }
+    }
+  }
+
+  for (const f of rep.fbo) {
+    const i = f.skuId ? skuInfo.get(f.skuId) : undefined;
+    if (i) {
+      f.barcode = f.barcode ?? i.barcode;
+      f.sell = i.sell;
+      f.comm = i.comm;
     }
   }
 
