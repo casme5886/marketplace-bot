@@ -90,6 +90,8 @@ interface PackShort {
   packed: number;
   price: number;
   date: string;
+  barcode?: string;
+  sell?: number;
 }
 /** FBS: yo'lda yoki punktda uzoq turib qolgan buyurtma */
 interface Stuck {
@@ -461,7 +463,10 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
             if (packedStage && packed < need && inMonths(t0 || null, months)) {
               rep.packShort!.push({
                 shop: s.name, shopId: s.id, id: String(x.id), type: String(x.type ?? ""), status, sku,
-                title: String(it.productTitle ?? ""), need, packed, price: Number(it.purchasePrice ?? 0) || info.get(sku)?.price || 0,
+                title: String(it.productTitle ?? ""), need, packed,
+                barcode: info.get(sku)?.barcode || skuInfo.get(Number(it.skuId))?.barcode || undefined,
+                sell: info.get(sku)?.price || skuInfo.get(Number(it.skuId))?.sell || undefined,
+                price: info.get(sku)?.price || skuInfo.get(Number(it.skuId))?.sell || Number(it.purchasePrice ?? 0) || 0,
                 date: t0 ? day(t0) : "",
               });
             }
