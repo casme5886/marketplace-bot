@@ -564,7 +564,7 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
       // Kompensatsiya qilingan (REFUND) saqlash/logistika — chiqarib tashlash uchun
       const refunded = new Map<string, number>();
       // Matn tili har xil bo'lishi mumkin (uz/ru) — raqamni «№ 123» yoki «[123]» dan olamiz
-      const refOf = (t: string) => (t.match(/№\s*(\d{6,})/) ?? t.match(/\[(\d{6,})\]/) ?? [])[1] ?? "";
+      const refOf = (t: string) => (t.match(/№\s*(\d{6,})/) ?? t.match(/\[(\d{6,})\]/) ?? t.match(/(\d{9,})/) ?? [])[1] ?? "";
       for (const e of ex) if (String(e.type) === "REFUND") { const r = `${e.sourceType}:${refOf(String(e.serviceName ?? ""))}`; refunded.set(r, (refunded.get(r) ?? 0) + Number(e.amount ?? 0)); }
       const ordStatus = new Map<string, string[]>();
       for (const o of od) { const k = String(o.orderId); ordStatus.set(k, [...(ordStatus.get(k) ?? []), String(o.status)]); }
