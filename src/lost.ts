@@ -61,6 +61,19 @@ interface ReturnWait {
   days: number | null; // bepul saqlashgacha qolgan kun (manfiy — pullik boshlangan)
   slot: boolean;
 }
+/** FBS: xaridor qaytargan / bekor qilingan, lekin sotuvchiga qaytarish nakladnoyida kelmagan tovar */
+interface FbsBack {
+  shop: string;
+  shopId: number;
+  sku: string;
+  title: string;
+  barcode?: string;
+  qty: number; // qaytmagan dona
+  price: number; // sotuv narxi (buyurtmadagi)
+  since: string; // eng eski qaytmagan voqea sanasi
+  days: number; // necha kundan beri
+  orders: string[]; // buyurtma raqamlari
+}
 interface Report {
   t: number;
   months: string[];
@@ -69,7 +82,8 @@ interface Report {
   missing: StockLoss[];
   defected: StockLoss[];
   returns: ReturnWait[];
-  checked: { shops: number; skus: number; invoices: number; fbsInvoices: number; returns: number };
+  fbsBack?: FbsBack[];
+  checked: { shops: number; skus: number; invoices: number; fbsInvoices: number; returns: number; fbsReturns?: number };
   errs: string[];
 }
 
@@ -115,7 +129,9 @@ const day = (ms: number) => {
   return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
 };
 
-const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)"];
+const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)", "🔁 FBS qaytgan tovarlar (sizga yetib keldimi)"];
+/** Xaridor qaytargan FBS tovar shu kundan ko'p vaqt qaytarish nakladnoyida ko'rinmasa — shubhali */
+const FBS_BACK_DAYS = 14;
 
 /** Qidiruv doirasi: qaysi profil va qaysi do'konlar (mijoz uchun — faqat o'z do'konlari) */
 export type LostScope = { acc: { id: string; label: string }; shops: { id: number; name: string }[] }[];
@@ -299,6 +315,103 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
   rep.returns = uniq(rep.returns, (x) => x.id);
+
+  // 5) FBS: xaridor qaytargan yoki punktda qabul qilingandan keyin bekor qilingan tovarlar
+  //    ↔ sotuvchiga qaytarish nakladnoylari (FBS turi). Qaytgan dona eng eski voqealarga taqsimlanadi (FIFO);
+  //    FBS_BACK_DAYS kundan eski, hali qaytmagan qoldiq — "sizga qaytmagan".
+  rep.fbsBack = [];
+  rep.checked.fbsReturns = 0;
+  const pages = async <T,>(f: (page: number) => Promise<T[]>, max = 30): Promise<T[]> => {
+    const out: T[] = [];
+    for (let page = 0; page < max; page++) {
+      const a = await f(page);
+      out.push(...a);
+      if (a.length < 20) break;
+    }
+    return out;
+  };
+  for (const { acc: a, shops } of all) {
+    for (const s of shops) {
+      progress(4, s.name);
+      try {
+        type Ev = { t: number; n: number; order: string };
+        const ev = new Map<string, Ev[]>();
+        const info = new Map<string, { title: string; barcode: string; price: number }>();
+        const add = (sku: string, e: Ev) => { if (!sku) return; const l = ev.get(sku) ?? []; l.push(e); ev.set(sku, l); };
+        const note = (it: any) => {
+          const sku = String(it?.skuTitle ?? "");
+          if (!sku) return;
+          const prev = info.get(sku);
+          info.set(sku, { title: String(it.title ?? prev?.title ?? ""), barcode: String(it.barcode ?? prev?.barcode ?? ""), price: Number(it.price ?? 0) || prev?.price || 0 });
+        };
+        const v2 = (st: string) => (page: number) =>
+          uzumGet<any>(env, a.id, `/seller/fbs/v2/orders?${qs({ page, size: 20, sortBy: "CREATED_DATE", sortOrder: "DESC", scheme: "FBS", statuses: st, shopIds: s.id, places: "STOCK,DROP_OFF" })}`).then((r) => (Array.isArray(r?.orders) ? r.orders : []));
+        // Xaridor qaytargan (qisman qaytarish ham): returnCount + oxirgi qaytgan tovar
+        const returned = await pages<any>((page) => uzumGet<any>(env, a.id, `/seller/fbs/v2/orders/returned?${qs({ page, size: 20, shopIds: s.id })}`).then((r) => (Array.isArray(r?.orders) ? r.orders : [])));
+        for (const o of returned) {
+          const it = o.lastReturnedItem;
+          if (!it) continue;
+          note(it);
+          add(String(it.skuTitle ?? ""), { t: Number(o.returnDate ?? 0), n: Number(o.returnCount ?? it.amount ?? 1) || 1, order: String(o.publicId ?? o.id) });
+        }
+        // Narxlar: qaytgan buyurtmalardagi tovar narxi
+        for (const o of await pages<any>(v2("RETURNED"), 10)) for (const it of o.orderItems ?? []) note(it);
+        // Punktda qabul qilingan, keyin bekor qilingan — tovar Uzum qo'lida qolgan
+        for (const o of await pages<any>(v2("CANCELED"), 15)) {
+          if (!o.acceptedDate) continue;
+          for (const it of o.orderItems ?? []) {
+            note(it);
+            add(String(it.skuTitle ?? ""), { t: Number(o.dateCancelled ?? o.acceptedDate ?? 0), n: Number(it.amount ?? 1) || 1, order: String(o.publicId ?? o.id) });
+          }
+        }
+        if (!ev.size) continue;
+        // Sotuvchiga qaytarilganlar (FBS qaytarish nakladnoylari, bekor qilinmaganlari)
+        const back = new Map<string, number>();
+        const rets = await pages<any>((page) => uzumGet<any[]>(env, a.id, `/seller/shop/${s.id}/return?${qs({ page, size: 20 })}`).then((r) => (Array.isArray(r) ? r : [])), 20);
+        for (const x of rets) {
+          if (String(x.type) !== "FBS" || /CANCEL/i.test(String(x.status ?? ""))) continue;
+          rep.checked.fbsReturns!++;
+          const d = await uzumGet<any>(env, a.id, `/seller/shop/${s.id}/return/${x.id}`).catch(() => null);
+          for (const it of d?.returnItems ?? []) back.set(String(it.skuTitle ?? ""), (back.get(String(it.skuTitle ?? "")) ?? 0) + Number(it.amount ?? 0));
+        }
+        const now = Date.now();
+        for (const [sku, list] of ev) {
+          list.sort((x, y) => x.t - y.t);
+          let left = back.get(sku) ?? 0;
+          let miss = 0, oldest = 0;
+          const ords: string[] = [];
+          for (const e of list) {
+            const used = Math.min(left, e.n);
+            left -= used;
+            const rest = e.n - used;
+            if (rest <= 0) continue;
+            if (now - e.t < FBS_BACK_DAYS * 864e5) continue; // yangi — hali yo'lda bo'lishi mumkin
+            if (!inMonths(e.t || null, months)) continue;
+            miss += rest;
+            if (!oldest) oldest = e.t;
+            ords.push(e.order);
+          }
+          if (miss <= 0) continue;
+          const inf = info.get(sku);
+          rep.fbsBack.push({
+            shop: s.name,
+            shopId: s.id,
+            sku,
+            title: inf?.title ?? "",
+            barcode: inf?.barcode || undefined,
+            qty: miss,
+            price: inf?.price ?? 0,
+            since: oldest ? day(oldest) : "",
+            days: oldest ? Math.floor((now - oldest) / 864e5) : 0,
+            orders: [...new Set(ords)].slice(0, 20),
+          });
+        }
+      } catch (e) {
+        rep.errs.push(`FBS qaytgan ${s.name}: ${(e as Error).message.slice(0, 100)}`);
+      }
+    }
+  }
+  rep.fbsBack = uniq(rep.fbsBack, (x) => `${x.shopId}:${x.sku}`).sort((x, y) => y.qty * y.price - x.qty * x.price);
   return rep;
 }
 
@@ -361,6 +474,12 @@ export function renderLost(r: Report): LScreen {
     }
   }
   const c = r.checked;
+  const back = r.fbsBack ?? [];
+  if (back.length) {
+    const bq = back.reduce((t, x) => t + x.qty, 0), bs = back.reduce((t, x) => t + x.qty * x.price, 0);
+    L.push("", `🔁 <b>FBS: xaridor qaytargan, sizga kelmagan</b> (${FBS_BACK_DAYS}+ kun): ${bq} dona · ≈ ${money(bs)}`);
+    for (const x of back.slice(0, 8)) L.push(`• ${escapeHtml(cut(x.sku, 40))} — ${x.qty} dona · ${x.days} kun · ${escapeHtml(x.shop)}`);
+  }
   L.push("", `<i>🔍 Tekshirildi: ${c.shops} do'kon · ${c.skus} SKU · ${c.invoices} FBO ta'minlash · ${c.fbsInvoices} FBS ta'minlash · ${c.returns} qaytarish</i>`);
   if (r.errs.length) L.push("⚠️ " + r.errs.slice(0, 3).map(escapeHtml).join("\n⚠️ "));
   const ago = Math.round((Date.now() - r.t) / 60000);
