@@ -200,6 +200,12 @@ html[data-theme=dark] .fli i{background:var(--soft)}
 .scpg span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:2px 7px}
 .scpg button{position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:1}
 .scpg button.up{right:auto;left:5px}
+.ochk{flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);background:var(--card);color:#fff;font-weight:800;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+.ochk.on{background:var(--acc);border-color:var(--acc)}
+.ocard.osel{box-shadow:0 0 0 2px var(--acc)}
+.selbar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:0 10px 26px rgba(76,29,149,.18)}
+.selbar b{flex:1;font-size:14.5px}.selbar small{color:var(--mute)}
+.selbar .btn{min-height:40px}
 /* ---- Merko uslubi ---- */
 main{zoom:var(--z)}
 .card,.tile,.link{border-color:transparent;box-shadow:var(--sh);border-radius:20px}
@@ -2275,7 +2281,23 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (all.some(function (o) { return o.acts.indexOf("label") >= 0; })) warmPdf();
     if (me.staff && S.ordTab === "pack" && list.some(function (o) { return o.mp === "uzum"; })) h += '<button type="button" class="cta" data-kind2="fbs">Uzum: ta\'minlashga o\'tkazish →</button>';
     var bulk = list.filter(function (o) { return o.acts.indexOf("confirm") >= 0 || o.acts.indexOf("ship") >= 0; });
-    if (S.ordTab === "new" && bulk.length > 1) h += '<button type="button" class="btn dark" data-bulk="1" style="width:100%">Hammasini yig\'ishga olish · ' + bulk.length + " ta</button>";
+    S.osel = S.osel || {};
+    var selable = list.filter(selOk);
+    Object.keys(S.osel).forEach(function (k) { if (!selable.some(function (o) { return o.mp + "|" + o.id === k; })) delete S.osel[k]; });
+    var selN = Object.keys(S.osel).length;
+    if (selN) {
+      var sl = selable.filter(function (o) { return S.osel[o.mp + "|" + o.id]; });
+      var canShip = sl.every(function (o) { return o.acts.indexOf("confirm") >= 0 || o.acts.indexOf("ship") >= 0; });
+      var canSend = sl.every(function (o) { return o.acts.indexOf("send") >= 0; });
+      h += '<div class="selbar"><b>' + selN + " ta tanlandi</b>" +
+        (canShip ? '<button type="button" class="btn dark" data-oselgo="ship">📦 Yig\'ishga olish</button>' : "") +
+        (canSend ? '<button type="button" class="btn dark" data-oselgo="send">🚚 Yuborish</button>' : "") +
+        (!canShip && !canSend ? '<small>Bir xil bosqichdagilarni tanlang</small>' : "") +
+        '<button type="button" class="chip" data-oselclr="1">Bekor</button></div>';
+    } else if (selable.length > 1) {
+      h += '<button type="button" class="lnk" data-oselall="1" style="align-self:flex-start">☑️ Hammasini belgilash · ' + selable.length + " ta</button>";
+    }
+    if (S.ordTab === "new" && bulk.length > 1 && !selN) h += '<button type="button" class="btn dark" data-bulk="1" style="width:100%">Hammasini yig\'ishga olish · ' + bulk.length + " ta</button>";
     if (!list.length) return h + '<div class="empty">' + (q ? "Hech narsa topilmadi" : "Bu bo'limda buyurtma yo'q") + "</div>";
     var tot = list.reduce(function (t, o) { return t + (o.cur === "so'm" ? Number(o.price || 0) : 0); }, 0);
     var byShop = {};
@@ -2296,7 +2318,9 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (S.ordTab !== "sent") h += '<div class="lbl" style="margin-top:4px' + (gi === 0 ? ";color:var(--red)" : "") + '">' + GROUPS[gi] + " · " + g.length + "</div>";
       h += g.map(function (o) {
         var di = dueInfo(o.deadline);
-        return '<div class="card col ocard ' + (S.ordTab !== "sent" ? di.cls : "") + '" data-oc="' + o.mp + "|" + esc(o.id) + '" style="gap:10px"><div class="row" style="gap:10px">' + mark(o.mp, 32) +
+        var sk = o.mp + "|" + o.id, on = S.osel && S.osel[sk];
+        return '<div class="card col ocard ' + (S.ordTab !== "sent" ? di.cls : "") + (on ? " osel" : "") + '" data-oc="' + o.mp + "|" + esc(o.id) + '" style="gap:10px"><div class="row" style="gap:10px">' +
+          (selOk(o) ? '<button type="button" class="ochk' + (on ? " on" : "") + '" data-osel="' + esc(sk) + '" aria-label="Tanlash" aria-pressed="' + !!on + '">' + (on ? "✓" : "") + "</button>" : "") + mark(o.mp, 32) +
           '<span class="grow"><b style="font-size:14px">' + esc(MPN[o.mp]) + (o.shop && o.shop !== MPN[o.mp] && o.shop !== "Ozon" ? " · " + esc(o.shop) : "") + '</b><small>№ ' + esc(o.id) + "</small></span>" +
           (o.deadline && S.ordTab !== "sent" ? '<span class="dpill ' + di.cls + '">' + esc(fmtDue(o.deadline)) + "</span>" : "") + "</div>" +
           '<div class="col" style="gap:4px">' + o.items.map(function (it) { return '<div class="it"><em>×' + it.qty + "</em><span>" + esc(it.name) + "</span></div>"; }).join("") + "</div>" +
@@ -2309,6 +2333,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     return h;
   }
 
+  function selOk(o) { return o.acts.indexOf("confirm") >= 0 || o.acts.indexOf("ship") >= 0 || o.acts.indexOf("send") >= 0; }
   /* ---------- 🏷 Yorliq oynasi ---------- */
   var LIBS = {};
   function lib(src) {
@@ -3012,6 +3037,34 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.ws) return confirmBox("Kuzatuv to'xtatilsinmi?").then(function (ok) {
       if (ok) api("watch/stop", { id: d.ws }).then(function (j) { haptic("success"); toast(j.msg); loadWatches(); loadMe(); }).catch(function (e) { toast(e.message); });
     });
+    if (d.osel) { S.osel = S.osel || {}; if (S.osel[d.osel]) delete S.osel[d.osel]; else S.osel[d.osel] = 1; haptic("light"); return render(); }
+    if (d.oselclr) { S.osel = {}; return render(); }
+    if (d.oselall) {
+      S.osel = {};
+      S.orders.list.filter(function (o) { return (S.ordMp === "all" || o.mp === S.ordMp) && o.tab === S.ordTab && selOk(o); }).forEach(function (o) { S.osel[o.mp + "|" + o.id] = 1; });
+      return render();
+    }
+    if (d.oselgo) {
+      var sl = S.orders.list.filter(function (o) { return S.osel && S.osel[o.mp + "|" + o.id]; });
+      var jobs;
+      if (d.oselgo === "send") {
+        // WB — bitta postavka bitta marta topshiriladi; Ozon — bitta akt
+        var seen = {};
+        jobs = sl.filter(function (o) { var k = o.mp + "|" + (o.mp === "wb" ? o.supply || o.id : "all"); if (seen[k]) return false; seen[k] = 1; return true; }).map(function (o) { return { mp: o.mp, id: o.id, act: "send" }; });
+      } else jobs = sl.map(function (o) { return { mp: o.mp, id: o.id, act: o.acts.indexOf("confirm") >= 0 ? "confirm" : "ship" }; });
+      var hasOther = d.oselgo === "send" && S.orders.list.some(function (x) { return x.tab === "pack" && x.mp === "wb" && !S.osel[x.mp + "|" + x.id] && sl.some(function (o) { return o.mp === "wb" && o.supply && o.supply === x.supply; }); });
+      return confirmBox(d.oselgo === "send" ? sl.length + " ta buyurtma yetkazishga topshirilsinmi?" + (hasOther ? " Diqqat: WB postavka butunligicha topshiriladi — undagi tanlanmagan buyurtmalar ham ketadi." : "") : sl.length + " ta buyurtma yig'ishga olinsinmi?", { title: d.oselgo === "send" ? "Yuborish" : "Yig'ishga olish", icon: d.oselgo === "send" ? "🚚" : "📦", ok: "Ha" }).then(function (ok) {
+        if (!ok) return;
+        b.disabled = true;
+        var okN = 0, fail = 0, i = 0, lastErr = "";
+        (function next() {
+          if (i >= jobs.length) { haptic(fail ? "warning" : "success"); toast((d.oselgo === "send" ? "Yuborildi: " : "Yig'ishga olindi: ") + okN + (fail ? " · xato: " + fail + (lastErr ? " (" + lastErr + ")" : "") : "")); S.osel = {}; return loadOrders(true); }
+          var jb = jobs[i++];
+          b.textContent = "Bajarilmoqda… " + i + "/" + jobs.length;
+          api("order", jb).then(function () { okN++; next(); }).catch(function (e) { fail++; lastErr = e.message; next(); });
+        })();
+      });
+    }
     if (d.bulk) {
       var bl = S.orders.list.filter(function (o) { return (S.ordMp === "all" || o.mp === S.ordMp) && o.tab === "new" && (o.acts.indexOf("confirm") >= 0 || o.acts.indexOf("ship") >= 0); });
       return confirmBox(bl.length + " ta buyurtma yig'ishga olinsinmi?").then(function (ok) {
