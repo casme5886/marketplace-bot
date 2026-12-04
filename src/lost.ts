@@ -548,7 +548,8 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
       }
       // Kompensatsiya qilingan (REFUND) saqlash/logistika — chiqarib tashlash uchun
       const refunded = new Map<string, number>();
-      const refOf = (t: string) => (t.match(/(?:накладн\S*|заказу)\s*№\s*(\d+)/i) ?? [])[1] ?? "";
+      // Matn tili har xil bo'lishi mumkin (uz/ru) — raqamni «№ 123» yoki «[123]» dan olamiz
+      const refOf = (t: string) => (t.match(/№\s*(\d{6,})/) ?? t.match(/\[(\d{6,})\]/) ?? [])[1] ?? "";
       for (const e of ex) if (String(e.type) === "REFUND") { const r = `${e.sourceType}:${refOf(String(e.serviceName ?? ""))}`; refunded.set(r, (refunded.get(r) ?? 0) + Number(e.amount ?? 0)); }
       const ordStatus = new Map<string, string[]>();
       for (const o of od) { const k = String(o.orderId); ordStatus.set(k, [...(ordStatus.get(k) ?? []), String(o.status)]); }
@@ -558,10 +559,11 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         const name = String(e.serviceName ?? ""), src = String(e.sourceType ?? ""), code = String(e.code ?? "");
         const t = Date.parse(e.serviceAt ?? e.paidAt ?? "");
         if (!inMonths(t || null, months)) continue;
-        const ref = refOf(name) || (name.match(/\[(\d+)\]/) ?? [])[1] || "";
+        const ref = refOf(name);
         let kind: Charge["kind"] | null = null;
-        if (src === "STORAGE" && /хранени/i.test(name)) kind = "storage";
-        else if (/Штраф/i.test(name)) kind = "fine";
+        // Kodlar: С000004 — qaytarishni saqlash; C000007 — qabuldagi farq jarimasi; FBS002/3/4 — FBS jarimalari
+        if (src === "STORAGE" && /0{3}4$/.test(code)) kind = "storage";
+        else if (/^FBS00[2-9]$|0{3}7$/.test(code) || /Штраф|jarima/i.test(name)) kind = "fine";
         else if (src === "LOGISTICS" && ref && (ordStatus.get(ref) ?? []).length && (ordStatus.get(ref) ?? []).every((x) => x === "CANCELED")) kind = "logistics";
         if (!kind) continue;
         const key = `${kind}:${e.shopId}:${ref || code}:${kind === "fine" ? e.id : ""}`;
@@ -581,7 +583,8 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         : `Moliya ${a.label}: ${m.slice(0, 100)}`);
     }
   }
-  rep.unpaid.sort((x, y) => y.days - x.days);
+  rep.unpaid = uniq(rep.unpaid, (x) => `${x.order}:${x.sku}`).sort((x, y) => y.days - x.days);
+  rep.charges = uniq(rep.charges, (x) => `${x.shopId}:${x.kind}:${x.ref}:${x.title}:${x.amount}:${x.date}`);
   rep.charges.sort((x, y) => y.amount - x.amount);
   rep.packShort = uniq(rep.packShort, (x) => `${x.shopId}:${x.id}:${x.sku}`);
   rep.stuck = uniq(rep.stuck, (x) => `${x.shopId}:${x.order}`).sort((x, y) => y.days - x.days);
