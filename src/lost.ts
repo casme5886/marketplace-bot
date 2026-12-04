@@ -101,6 +101,28 @@ interface Stuck {
   sum: number;
   items: string;
 }
+/** Moliya: pul tushmagan buyurtma */
+interface Unpaid {
+  shopId: number;
+  shop: string;
+  order: string;
+  sku: string;
+  title: string;
+  qty: number;
+  sum: number; // sotuv narxi × dona
+  days: number;
+  why: string;
+}
+/** Moliya: e'tiroz bildirsa bo'ladigan ushlanma (pullik saqlash, jarima, bekor qilingan buyurtma logistikasi) */
+interface Charge {
+  shopId: number;
+  shop: string;
+  kind: "storage" | "fine" | "logistics";
+  title: string;
+  amount: number;
+  date: string;
+  ref: string; // nakladnoy yoki buyurtma raqami
+}
 interface Report {
   t: number;
   months: string[];
@@ -112,6 +134,8 @@ interface Report {
   fbsBack?: FbsBack[];
   packShort?: PackShort[];
   stuck?: Stuck[];
+  unpaid?: Unpaid[];
+  charges?: Charge[];
   checked: { shops: number; skus: number; invoices: number; fbsInvoices: number; returns: number; fbsReturns?: number };
   errs: string[];
 }
@@ -158,7 +182,11 @@ const day = (ms: number) => {
   return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
 };
 
-const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)", "🔁 FBS qaytgan tovarlar va qaytarish nakladnoylari", "⏳ Yo'lda qotib qolgan FBS buyurtmalar"];
+const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)", "🔁 FBS qaytgan tovarlar va qaytarish nakladnoylari", "⏳ Yo'lda qotib qolgan FBS buyurtmalar", "💰 Moliya hisoboti (pul tushmagan, ushlanmalar)"];
+/** Buyurtma shuncha kundan beri «Jarayonda» va yetkazilmagan — pul tushmagan */
+const UNPAID_NODELIV_DAYS = 14;
+/** Yetkazilganiga shuncha kun bo'ldi, lekin pul hali yechib olishga o'tmagan */
+const UNPAID_DELIV_DAYS = 15;
 /** Yo'lda (punktda qabul qilingan → saralash) shuncha kundan ko'p tursa — shubhali */
 const STUCK_TRANSIT_DAYS = 7;
 /** Xaridor punktida shuncha kundan ko'p tursa — shubhali (odatda qaytariladi) */
@@ -480,6 +508,78 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
   rep.fbsBack = uniq(rep.fbsBack, (x) => `${x.shopId}:${x.sku}`).sort((x, y) => y.qty * y.price - x.qty * x.price);
+  // 6) Moliya hisoboti: sotilgan, lekin pul tushmagan; e'tiroz qilsa bo'ladigan ushlanmalar
+  rep.unpaid = [];
+  rep.charges = [];
+  for (const { acc: a, shops } of all) {
+    if (!shops.length) continue;
+    progress(6, a.label);
+    const ids = shops.map((x) => x.id).join(",");
+    const shopName = new Map(shops.map((x) => [x.id, x.name]));
+    try {
+      const now = Date.now();
+      const od: any[] = [];
+      for (let page = 0; page < 40; page++) {
+        const r = await uzumGet<any>(env, a.id, `/v1/seller/finance/orders?${qs({ page, size: 100, shopIds: ids, group: "false" })}`);
+        const arr = Array.isArray(r?.items) ? r.items : [];
+        od.push(...arr);
+        if (arr.length < 100) break;
+      }
+      const ex: any[] = [];
+      for (let page = 0; page < 40; page++) {
+        const r = await uzumGet<any>(env, a.id, `/v1/seller/finance/expenses?${qs({ page, size: 100, shopIds: ids })}`);
+        const arr = Array.isArray(r?.items) ? r.items : [];
+        ex.push(...arr);
+        if (arr.length < 100) break;
+      }
+      for (const o of od) {
+        if (String(o.status) !== "PROCESSING" || !shopName.has(Number(o.shopId))) continue;
+        const ordered = Date.parse(o.orderedAt ?? "");
+        const deliv = o.deliveredAt ? Date.parse(o.deliveredAt) : 0;
+        const dOrd = Math.floor((now - ordered) / 864e5), dDel = deliv ? Math.floor((now - deliv) / 864e5) : 0;
+        let why = "";
+        if (!deliv && dOrd >= UNPAID_NODELIV_DAYS) why = `${dOrd} kundan beri yetkazilmagan, pul tushmagan`;
+        else if (deliv && dDel >= UNPAID_DELIV_DAYS) why = `yetkazilganiga ${dDel} kun bo'ldi, pul hali yechib olishga o'tmagan`;
+        if (!why || !inMonths(ordered || null, months)) continue;
+        rep.unpaid.push({
+          shopId: Number(o.shopId), shop: shopName.get(Number(o.shopId)) ?? "", order: String(o.orderId), sku: String(o.product?.skuTitle ?? ""),
+          title: String(o.product?.title ?? ""), qty: Number(o.quantity ?? 1), sum: Number(o.sellPrice ?? 0) * Number(o.quantity ?? 1), days: deliv ? dDel : dOrd, why,
+        });
+      }
+      // Kompensatsiya qilingan (REFUND) saqlash/logistika — chiqarib tashlash uchun
+      const refunded = new Map<string, number>();
+      const refOf = (t: string) => (t.match(/(?:накладн\S*|заказу)\s*№\s*(\d+)/i) ?? [])[1] ?? "";
+      for (const e of ex) if (String(e.type) === "REFUND") { const r = `${e.sourceType}:${refOf(String(e.serviceName ?? ""))}`; refunded.set(r, (refunded.get(r) ?? 0) + Number(e.amount ?? 0)); }
+      const ordStatus = new Map<string, string[]>();
+      for (const o of od) { const k = String(o.orderId); ordStatus.set(k, [...(ordStatus.get(k) ?? []), String(o.status)]); }
+      const agg = new Map<string, Charge>();
+      for (const e of ex) {
+        if (String(e.type) !== "PAYMENT" || !shopName.has(Number(e.shopId))) continue;
+        const name = String(e.serviceName ?? ""), src = String(e.sourceType ?? ""), code = String(e.code ?? "");
+        const t = Date.parse(e.serviceAt ?? e.paidAt ?? "");
+        if (!inMonths(t || null, months)) continue;
+        const ref = refOf(name) || (name.match(/\[(\d+)\]/) ?? [])[1] || "";
+        let kind: Charge["kind"] | null = null;
+        if (src === "STORAGE" && /хранени/i.test(name)) kind = "storage";
+        else if (/Штраф/i.test(name)) kind = "fine";
+        else if (src === "LOGISTICS" && ref && (ordStatus.get(ref) ?? []).length && (ordStatus.get(ref) ?? []).every((x) => x === "CANCELED")) kind = "logistics";
+        if (!kind) continue;
+        const key = `${kind}:${e.shopId}:${ref || code}:${kind === "fine" ? e.id : ""}`;
+        const c = agg.get(key) ?? { shopId: Number(e.shopId), shop: shopName.get(Number(e.shopId)) ?? "", kind, title: name.replace(/\s*-\s*\d{4}-\d{2}-\d{2}.*$/, "").slice(0, 140), amount: 0, date: t ? day(t) : "", ref };
+        c.amount += Number(e.amount ?? 0);
+        agg.set(key, c);
+      }
+      for (const c of agg.values()) {
+        const back = c.ref ? refunded.get(`${c.kind === "storage" ? "STORAGE" : c.kind === "logistics" ? "LOGISTICS" : "x"}:${c.ref}`) ?? 0 : 0;
+        const left = c.amount - back;
+        if (left > 0) rep.charges.push({ ...c, amount: left });
+      }
+    } catch (e) {
+      rep.errs.push(`Moliya ${a.label}: ${(e as Error).message.slice(0, 100)}`);
+    }
+  }
+  rep.unpaid.sort((x, y) => y.days - x.days);
+  rep.charges.sort((x, y) => y.amount - x.amount);
   rep.packShort = uniq(rep.packShort, (x) => `${x.shopId}:${x.id}:${x.sku}`);
   rep.stuck = uniq(rep.stuck, (x) => `${x.shopId}:${x.order}`).sort((x, y) => y.days - x.days);
   return rep;
@@ -558,6 +658,11 @@ export function renderLost(r: Report): LScreen {
     L.push("", `⏳ <b>Yo'lda qotib qolgan FBS buyurtmalar</b>: ${r.stuck.length} ta`);
     for (const x of r.stuck.slice(0, 6)) L.push(`• ${escapeHtml(x.order)} — ${x.status}, ${x.days} kun · ${escapeHtml(x.shop)}`);
   }
+  if (r.unpaid?.length) {
+    L.push("", `💸 <b>Sotilgan, pul tushmagan</b>: ${r.unpaid.length} ta · ≈ ${money(r.unpaid.reduce((t, x) => t + x.sum, 0))}`);
+    for (const x of r.unpaid.slice(0, 5)) L.push(`• № ${x.order} · ${escapeHtml(cut(x.sku, 30))} — ${escapeHtml(x.why)}`);
+  }
+  if (r.charges?.length) L.push("", `🧾 <b>E'tiroz qilsa bo'ladigan ushlanmalar</b>: ${r.charges.length} ta · ${money(r.charges.reduce((t, x) => t + x.amount, 0))}`);
   L.push("", `<i>🔍 Tekshirildi: ${c.shops} do'kon · ${c.skus} SKU · ${c.invoices} FBO ta'minlash · ${c.fbsInvoices} FBS ta'minlash · ${c.returns} qaytarish</i>`);
   if (r.errs.length) L.push("⚠️ " + r.errs.slice(0, 3).map(escapeHtml).join("\n⚠️ "));
   const ago = Math.round((Date.now() - r.t) / 60000);
@@ -887,6 +992,7 @@ function findingKeys(r: Report): Map<string, number> {
   for (const x of r.fbsBack ?? []) m.set(`fbr:${x.shopId}:${x.sku}`, x.qty * x.price);
   for (const x of r.packShort ?? []) m.set(`pck:${x.shopId}:${x.id}:${x.sku}`, (x.need - x.packed) * x.price);
   for (const x of r.stuck ?? []) m.set(`stk:${x.shopId}:${x.order}`, x.sum);
+  for (const x of r.unpaid ?? []) m.set(`unp:${x.shopId}:${x.order}:${x.sku}`, x.sum);
   return m;
 }
 
