@@ -17,7 +17,8 @@ import { MFO_BANK } from "./mfo";
 import { svcAccId, uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
-import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } from "./orders";
+import { bulkHandover, doAction, makeLabel, pendingOrders, wbBoxSticker, wbHandoverSupply } from "./orders";
+import { wbMerge } from "./wb";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
 import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
@@ -494,7 +495,7 @@ async function ordersFor(env: Env, v: Viewer, force = false): Promise<Json> {
         deadline: o.deadline ? new Date(o.deadline).getTime() : null,
         tab,
         supply: o.supply,
-        acts: tab === "new" ? ["ship"] : tab === "pack" ? (o.mp === "wb" && o.supply) || (o.mp === "ozon" && o.readyToHandover) ? ["label", "send"] : ["label"] : [],
+        acts: tab === "new" ? ["ship"] : tab === "pack" ? o.mp === "wb" && o.supply ? ["label", "box", "send"] : o.mp === "ozon" && o.readyToHandover ? ["label", "send"] : ["label"] : [],
       });
     }
   }
@@ -523,7 +524,7 @@ async function orderAct(env: Env, v: Viewer, mp: string, id: string, act: string
   const data: any = await ordersFor(env, v);
   const o = (data.list as any[]).find((x) => x.mp === mp && x.id === id);
   if (!o) throw new Error("Buyurtma topilmadi yoki holati o'zgargan");
-  if (!o.acts.includes(act)) throw new Error("Bu amal hozir mumkin emas");
+  if (!o.acts.includes(act) && act !== "merge") throw new Error("Bu amal hozir mumkin emas");
   if (mp === "uzum") {
     const acc = shopOf(v, Number(o.sid))?.acc;
     if (!acc) throw new Error("Profil topilmadi");
@@ -540,6 +541,16 @@ async function orderAct(env: Env, v: Viewer, mp: string, id: string, act: string
     if (mp === "ozon") return plain(await bulkHandover(me.env, v.uid, "ozon"));
     const ids = (data.list as any[]).filter((x) => x.mp === "wb" && x.supply === o.supply).map((x) => String(x.id));
     return plain(await wbHandoverSupply(me.env, v.uid, String(o.supply), ids));
+  }
+  if (act === "box") {
+    const ids = (data.list as any[]).filter((x) => x.mp === "wb" && x.supply === o.supply).map((x) => String(x.id));
+    return plain(await wbBoxSticker(me.env, v.uid, String(o.supply), ids));
+  }
+  if (act === "merge") {
+    const items = (data.list as any[]).filter((x) => x.mp === "wb" && x.tab === "pack" && x.supply).map((x) => ({ id: String(x.id), supply: String(x.supply) }));
+    if (new Set(items.map((x) => x.supply)).size < 2) return "Birlashtiradigan postavka yo'q";
+    const r = await wbMerge(me.env, items);
+    return `🔗 Bitta postavkaga birlashtirildi (№ ${r.target}): ${r.moved} ta buyurtma ko'chirildi` + (r.failed ? ` · ${r.failed} tasini WB ko'chirmadi` : "");
   }
   const r = await doAction(me.env, v.uid, mp as "ozon" | "wb", id, act === "ship" ? "ship" : "label");
   return plain(r) + (act === "label" ? " — chatga qarang" : "");

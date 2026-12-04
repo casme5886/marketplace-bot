@@ -111,11 +111,18 @@ export async function wbShip(env: Env, orderId: string): Promise<string> {
   }
   const add = (sid: string) =>
     wb(env, `/api/marketplace/v3/supplies/${sid}/orders`, { method: "PATCH", body: JSON.stringify({ orders: [Number(orderId)] }) });
+  // Bugungi postavka hali ochiqmi? (topshirilgan bo'lsa — yangisi kerak). Aks holda HAMMA buyurtma bitta postavkaga tushadi
+  const open = await wb(env, `/api/v3/supplies/${supplyId}`).then((x: any) => !x?.done).catch(() => true);
+  if (!open) {
+    const s = await wb(env, "/api/v3/supplies", { method: "POST", body: JSON.stringify({ name: `Bot ${today}` }) });
+    supplyId = String(s.id);
+    await env.STATE.put(key, supplyId, { expirationTtl: 3 * 86400 });
+  }
   try {
     await add(supplyId);
   } catch (e) {
     // Postavka yopilgan/topshirilgan bo'lsa (409/404) — yangisini ochib qayta urinadi
-    if (!/ (409|404|400):/.test((e as Error).message)) throw e;
+    if (!/ (409|404):/.test((e as Error).message)) throw e;
     const s = await wb(env, "/api/v3/supplies", { method: "POST", body: JSON.stringify({ name: `Bot ${today}` }) });
     supplyId = String(s.id);
     await env.STATE.put(key, supplyId, { expirationTtl: 3 * 86400 });
@@ -176,15 +183,64 @@ export async function wbTodaySupply(env: Env): Promise<string | null> {
   return env.STATE.get(`wbsupply:${new Date().toISOString().slice(0, 10)}`);
 }
 
+/**
+ * Yuk joyi (qutisi, WB-MP stiker): postavkada quti bo'lmasa — 1 ta yaratadi va qutiga solinmagan barcha buyurtmalarni unga qo'shadi.
+ * Qaytaradi: qutilar va ularning stikerlari (PNG).
+ */
+export async function wbBoxes(env: Env, supplyId: string, orderIds: string[]): Promise<{ id: string; png?: Uint8Array; n: number }[]> {
+  const list = async () => ((await wb(env, `/api/v3/supplies/${supplyId}/trbx`))?.trbxes ?? []) as { id: string; orders?: number[] }[];
+  let boxes = await list();
+  if (!boxes.length) {
+    const r = await wb(env, `/api/v3/supplies/${supplyId}/trbx`, { method: "POST", body: JSON.stringify({ amount: 1 }) });
+    const ids: string[] = r?.trbxIds ?? [];
+    boxes = ids.map((id) => ({ id, orders: [] }));
+  }
+  const inBox = new Set(boxes.flatMap((b) => (b.orders ?? []).map(String)));
+  const rest = orderIds.filter((x) => !inBox.has(String(x))).map(Number);
+  if (rest.length && boxes[0]) {
+    await wb(env, `/api/v3/supplies/${supplyId}/trbx/${boxes[0].id}`, { method: "PATCH", body: JSON.stringify({ orderIds: rest }) });
+    boxes = await list().catch(() => boxes);
+  }
+  const st = await wb(env, `/api/v3/supplies/${supplyId}/trbx/stickers?type=png`, { method: "POST", body: JSON.stringify({ trbxIds: boxes.map((b) => b.id) }) }).catch(() => null);
+  const files: any[] = st?.stickers ?? [];
+  return boxes.map((b, i) => ({ id: b.id, n: (b.orders ?? []).length || (i === 0 ? orderIds.length : 0), png: files[i]?.file ? b64ToBytes(files[i].file) : undefined }));
+}
+
+/** Bir nechta ochiq postavkani bittasiga birlashtirish (buyurtmalar ko'chiriladi, bo'sh qolganlari o'chiriladi) */
+export async function wbMerge(env: Env, items: { id: string; supply: string }[]): Promise<{ target: string; moved: number; failed: number }> {
+  const count = new Map<string, number>();
+  for (const x of items) count.set(x.supply, (count.get(x.supply) ?? 0) + 1);
+  const today = new Date().toISOString().slice(0, 10);
+  const keyS = await env.STATE.get(`wbsupply:${today}`);
+  const target = keyS && count.has(keyS) ? keyS : [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  let moved = 0, failed = 0;
+  for (const x of items) {
+    if (x.supply === target) continue;
+    try {
+      await wb(env, `/api/marketplace/v3/supplies/${target}/orders`, { method: "PATCH", body: JSON.stringify({ orders: [Number(x.id)] }) });
+      moved++;
+    } catch (e) {
+      failed++;
+      console.log("wb merge:", (e as Error).message);
+    }
+  }
+  for (const s of count.keys()) if (s !== target) await wb(env, `/api/v3/supplies/${s}`, { method: "DELETE" }).catch(() => {});
+  await env.STATE.put(`wbsupply:${today}`, target, { expirationTtl: 3 * 86400 });
+  return { target, moved, failed };
+}
+
 /** "Yukni jo'natish": postavkani yopib, yetkazishga topshirish + postavka QR-kodi (PNG) */
-export async function wbHandover(env: Env, supplyId: string): Promise<{ qr?: Uint8Array }> {
+export async function wbHandover(env: Env, supplyId: string, orderIds: string[] = []): Promise<{ qr?: Uint8Array; boxes?: { id: string; png?: Uint8Array; n: number }[] }> {
+  // WB talabi: topshirishdan oldin yuk joyi (quti) bo'lishi kerak — bo'lmasa yaratiladi, buyurtmalar unga solinadi
+  let boxes: { id: string; png?: Uint8Array; n: number }[] | undefined;
+  if (orderIds.length) boxes = await wbBoxes(env, supplyId, orderIds).catch((e) => { console.log("wb boxes:", (e as Error).message); return undefined; });
   await wb(env, `/api/v3/supplies/${supplyId}/deliver`, { method: "PATCH" });
   await env.STATE.delete(`wbsupply:${new Date().toISOString().slice(0, 10)}`);
   try {
     const r = await wb(env, `/api/v3/supplies/${supplyId}/barcode?type=png`);
-    if (r.file) return { qr: b64ToBytes(r.file) };
+    if (r.file) return { qr: b64ToBytes(r.file), boxes };
   } catch (e) {
     console.log("supply barcode:", (e as Error).message);
   }
-  return {};
+  return { boxes };
 }

@@ -6,7 +6,7 @@ import { fmtMoney, fmtTime, itemsLine, MP_ICON, MP_NAME, orderText, statusUz, wi
 import { ORDER_WIDGET_HTML } from "./widget";
 import { getStats, yesterdayReport } from "./stats";
 import { ozonActPdf, ozonCancel, ozonEnabled, ozonGet, ozonHandover, ozonLabel, ozonShip, ozonUnfulfilled } from "./ozon";
-import { wbCancel, wbEnabled, wbLabel, wbLabels, wbNew, wbActive, wbShip, wbSupplyQr, wbTodaySupply, wbHandover } from "./wb";
+import { wbCancel, wbEnabled, wbLabel, wbLabels, wbNew, wbActive, wbShip, wbSupplyQr, wbTodaySupply, wbHandover, wbBoxes } from "./wb";
 import { cancelConfirmKeyboard, cancelReasonKeyboard, cardKeyboard, cardText, handConfirmKeyboard, stageOf } from "./card";
 
 const ORDER_TTL = 30 * 86400;
@@ -458,10 +458,19 @@ async function markHanded(env: Env, mp: Marketplace, ids: string[], ref: string)
 /** Ommaviy: "Yukni jo'natish" — Ozon: tayyor buyurtmalar uchun jo'natma + akt; WB: bugungi postavkani topshirish + QR */
 /** Mini App: WB postavkasini yetkazishga topshirish (kabinetda yaratilgan postavkalar ham) */
 export async function wbHandoverSupply(env: Env, chatId: number, supply: string, ids: string[]): Promise<string> {
-  const r = await wbHandover(env, supply);
+  const r = await wbHandover(env, supply, ids);
   await markHanded(env, "wb", ids, supply);
-  if (r.qr) await sendDocument(env, chatId, r.qr, `wb-postavka-${supply}.png`, "image/png", `📦 WB postavka QR-kodi № ${supply}`);
-  return `🚚 WB postavka № ${supply} (${ids.length} ta) yetkazishga topshirildi. QR-kod chatga yuborildi — qutiga yopishtirib, punktga olib boring.`;
+  for (const b of r.boxes ?? []) if (b.png) await sendDocument(env, chatId, b.png, `wb-mp-${b.id}.png`, "image/png", `📦 Yuk joyi stikeri (WB-MP) · ${b.n} ta buyurtma — qutiga yopishtiring`);
+  return `🚚 WB postavka № ${supply} (${ids.length} ta) yetkazishga topshirildi.` + (r.boxes?.some((b) => b.png) ? " Yuk joyi (WB-MP) stikeri chatga yuborildi — bitta qutiga solib, stikerni qutiga yopishtiring va punktga olib boring." : " Postavka QR-kodi kerak bo'lsa — kabinetdan oling.");
+}
+
+/** WB: yuk joyi (WB-MP) stikerini olish — topshirishdan oldin ham */
+export async function wbBoxSticker(env: Env, chatId: number, supply: string, ids: string[]): Promise<string> {
+  const boxes = await wbBoxes(env, supply, ids);
+  let n = 0;
+  for (const b of boxes) if (b.png) { await sendDocument(env, chatId, b.png, `wb-mp-${b.id}.png`, "image/png", `📦 Yuk joyi stikeri (WB-MP) · ${b.n} ta buyurtma`); n++; }
+  if (!n) throw new Error("WB yuk joyi stikerini bermadi");
+  return `📦 Yuk joyi stikeri chatga yuborildi (${boxes.reduce((t, b) => t + b.n, 0)} ta buyurtma bitta qutida). Barcha buyurtmalarni bitta qutiga soling va stikerni qutiga yopishtiring.`;
 }
 
 export async function bulkHandover(env: Env, chatId: number, mp: Marketplace): Promise<string> {
