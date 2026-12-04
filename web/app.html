@@ -2418,7 +2418,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         ["🚚", "FBS topshirish nakladnoyi", "«➕ Yangi» → FBS → buyurtmalar → punkt va vaqt. Joy bo'lmasa, bot kuzatib band qiladi."],
         ["🧩", "Bo'lib topshirish", "Ko'p buyurtmani 2–5 qismga bo'lib, bir tumandagi yaqin punktlarga topshirish. Qism soni va eng kam buyurtmani o'zingiz tanlaysiz."],
         ["📊", "Statistika", "Buyurtmalar soni, summa va eng ko'p sotilgan mahsulotlar."]
-      ]);
+      ].concat(me.owner ? [
+        ["🔎", "Yo'qolgan tovarlarni topish", "Bot Uzum hisobotlarini tekshiradi: omborga olib borilgan, lekin qabul qilinmagan, kam chiqqan yoki qaytmagan tovarlar, pullik saqlashda qolgan qaytarishlar va brak. Har biri uchun nechta, qaysi tovar va qancha pul ekanini ko'rsatadi. Asosiy → «Yo'qolgan tovarlar»."],
+        ["📝", "Kompensatsiya arizasi", "Yo'qolgan tovar uchun Uzum talab qiladigan ariza va kelishuvni bot o'zi to'ldiradi: rekvizitlar, tovarlar, shtrix-kod, narx va komissiya. Tayyor Word faylni yuklab olasiz yoki botga yuboriladi. Murojaat matni o'zbek va rus tilida."],
+        ["🙈", "«Kerak emas» belgisi", "O'zingiz olib bormagan yoki allaqachon hal bo'lgan tovarni bir bosishda ro'yxatdan yashirasiz. Xohlasangiz qayta ko'rsatish mumkin."],
+        ["🔄", "FBS qoldig'ini Merko bilan bog'lash", "Merko omboridagi qoldiq Uzum FBS'ga avtomatik yuboriladi: do'konda sotilsa, Uzum'da ham kamayadi. Nomi yoki shtrix-kodi har xil bo'lsa ham, bot mos mahsulotni o'zi taklif qiladi — tasdiqlash kifoya."]
+      ] : []));
     } else if (mp === "ozon") {
       h += status("Ozon");
       h += steps([
