@@ -495,7 +495,7 @@ async function ordersFor(env: Env, v: Viewer, force = false): Promise<Json> {
         deadline: o.deadline ? new Date(o.deadline).getTime() : null,
         tab,
         supply: o.supply,
-        acts: tab === "new" ? ["ship"] : tab === "pack" ? o.mp === "wb" && o.supply ? ["label", "box", "send"] : o.mp === "ozon" && o.readyToHandover ? ["label", "send"] : ["label"] : [],
+        acts: tab === "new" ? ["ship"] : tab === "pack" ? o.mp === "wb" && o.supply ? ["label", "box", "send"] : o.mp === "ozon" && o.readyToHandover ? ["label", "send"] : ["label"] : o.mp === "wb" && o.supply ? ["box"] : [],
       });
     }
   }
