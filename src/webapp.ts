@@ -973,6 +973,16 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         await saveMerko(env, conn);
         return json({ ok: true, msg: `✅ Merko ulandi: ${c.tenant}`, needWh: !c.wh });
       }
+      case "/api/diag": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const hosts = ["https://api.telegram.org", "https://api-seller.uzum.uz/api/seller/shop/", "https://app.merko.uz/login", "https://merko.uz/login", "http://xuhwyxm8f3ukhq2uk8y3yx2t:3000/login", "https://1.1.1.1"];
+        const out = await Promise.all(hosts.map(async (h) => {
+          const t0 = Date.now();
+          try { const r = await fetch(h, { signal: AbortSignal.timeout(8000), redirect: "manual" }); return { h, s: r.status, ms: Date.now() - t0 }; }
+          catch (e) { const c: any = (e as any).cause; return { h, err: String(c?.code ?? c?.message ?? (e as Error).message).slice(0, 120), ms: Date.now() - t0 }; }
+        }));
+        return json({ ok: true, out });
+      }
       case "/api/stock":
       case "/api/stock/cand":
       case "/api/stock/mwh":
