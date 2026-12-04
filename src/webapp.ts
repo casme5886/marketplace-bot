@@ -571,9 +571,10 @@ async function lostCtx(env: Env, v: Viewer): Promise<{ store: KVNamespace; scope
 }
 
 const finCache = new Map<number, { t: number; d: Json }>();
-async function financeFor(env: Env, v: Viewer, raw: boolean): Promise<Json> {
+async function financeFor(env: Env, v: Viewer, raw: boolean, force = false): Promise<Json> {
   const c = finCache.get(v.uid);
-  if (c && Date.now() - c.t < 5 * 60e3 && !raw) return c.d;
+  // WB balans API: daqiqasiga 1 so'rov — majburiy yangilash ham kamida 1 daqiqada bir
+  if (c && !raw && Date.now() - c.t < (force ? 60e3 : 5 * 60e3)) return c.d;
   const owner = await isOwner(env, v);
   const groups: { acc: string; shops: number[] }[] = [];
   if (owner) for (const a of await uzumAccounts(env)) groups.push({ acc: a.id, shops: [] });
@@ -584,11 +585,14 @@ async function financeFor(env: Env, v: Viewer, raw: boolean): Promise<Json> {
   }
   const me = await mpEnv(env, v);
   const [uz, oz, wbm] = await Promise.all([
-    groups.length ? uzumMoney(env, groups).catch((e) => ({ mp: "uzum", ok: false, note: String((e as Error).message).slice(0, 120) }) as MpMoney) : Promise.resolve({ mp: "uzum", ok: false, note: "Ulanmagan" } as MpMoney),
+    groups.length ? uzumMoney(env, groups, owner).catch((e) => ({ mp: "uzum", ok: false, note: String((e as Error).message).slice(0, 120) }) as MpMoney) : Promise.resolve({ mp: "uzum", ok: false, note: "Ulanmagan" } as MpMoney),
     me?.oz ? ozonMoney(me.env).catch(() => ({ mp: "ozon", ok: false, note: "Xato" }) as MpMoney) : Promise.resolve({ mp: "ozon", ok: false, note: "Ulanmagan" } as MpMoney),
     me?.wb ? wbMoney(me.env).catch(() => ({ mp: "wb", ok: false, note: "Xato" }) as MpMoney) : Promise.resolve({ mp: "wb", ok: false, note: "Ulanmagan" } as MpMoney),
   ]);
-  const list = [uz, oz, wbm].map((x) => (raw && owner ? x : { ...x, raw: undefined }));
+  // Vaqtinchalik xato (masalan WB 429) — oxirgi muvaffaqiyatli qiymat ko'rsatiladi
+  const prev = (c?.d?.list ?? []) as MpMoney[];
+  const keep = (x: MpMoney) => (x.ok ? x : prev.find((p) => p.mp === x.mp && p.ok) ?? x);
+  const list = [uz, oz, wbm].map(keep).map((x) => (raw && owner ? x : { ...x, raw: undefined }));
   const d: Json = { list, t: Date.now() };
   if (!raw) finCache.set(v.uid, { t: Date.now(), d });
   return d;
@@ -980,7 +984,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         return json({ ok, msg: plain(sc.text), error: ok ? undefined : plain(sc.text) });
       }
       case "/api/finance":
-        return json({ ok: true, ...(await financeFor(env, v, q.get("raw") === "1")) });
+        return json({ ok: true, ...(await financeFor(env, v, q.get("raw") === "1", q.get("force") === "1")) });
       case "/api/orders":
         return json({ ok: true, ...(await ordersFor(env, v, q.get("force") === "1")) });
       case "/api/label":

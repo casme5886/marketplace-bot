@@ -1,37 +1,58 @@
 import type { Env } from "./types";
-import { uzumGet, uzumSellerId, uzumShops } from "./uzum";
+import { uzumGet, uzumShops } from "./uzum";
 
 /** Moliya: marketpleyslardagi mablag'lar (hisobda / jarayonda / jami) */
-export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; raw?: unknown }
+export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; next?: { amount?: number; date?: string }; raw?: unknown }
 
+const curName = (c?: string) => (!c || c === "UZS" ? "so'm" : c === "RUB" ? "₽" : c);
 const num = (x: unknown) => (typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" && !isNaN(Number(x)) ? Number(x) : undefined);
 
-/** Uzum: /v1/seller/finance/balance — bir sotuvchining barcha do'konlari bo'yicha */
-export async function uzumMoney(env: Env, groups: { acc: string; shops: number[] }[]): Promise<MpMoney> {
-  let avail = 0, proc = 0, any = false;
+/**
+ * Uzum: /v1/seller/finance/balance (umumiy balans) + payout-schedule (keyingi to'lov = yechib olsa bo'ladigan pul).
+ * own=true — egasining o'z profillari (sotuvchi bo'yicha to'lov ma'lumoti ham olinadi); mijozlar uchun faqat ularning do'konlari bo'yicha umumiy balans.
+ */
+export async function uzumMoney(env: Env, groups: { acc: string; shops: number[] }[], own: boolean): Promise<MpMoney> {
+  let total = 0, avail = 0, any = false, hasAvail = false;
+  let next: { amount?: number; date?: string } | undefined;
   const raws: unknown[] = [];
-  const seen = new Set<number>();
+  const covered = new Set<number>();
   for (const g of groups) {
     let shops = g.shops;
     if (!shops.length) shops = (await uzumShops(env, g.acc).catch(() => [])).map((s) => s.id);
-    if (!shops.length) continue;
-    const sid = await uzumSellerId(env, g.acc).catch(() => 0);
-    if (sid && seen.has(sid) && !g.shops.length) continue;
-    if (sid) seen.add(sid);
+    if (!shops.length || shops.every((x) => covered.has(x))) continue;
     try {
-      const r: any = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${shops.join(",")}`);
+      let r: any = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${shops.join(",")}`);
+      const grp: number[] = r?.shopGroups?.[0]?.shopIds ?? [];
+      // Egasi: kabinetdagidek — sotuvchining barcha do'konlari bo'yicha
+      if (own && grp.length > shops.length && !r?.selection?.employee) {
+        if (grp.every((x) => covered.has(x))) continue;
+        r = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${grp.join(",")}`);
+        shops = grp;
+      } else if (own && r?.selection?.employee && grp.length && grp.every((x) => covered.has(x))) continue;
       raws.push(r);
-      for (const u of ["payout-schedule", "withdrawal-availability", `withdrawals?shopIds=${shops.join(",")}&size=3`]) raws.push(await uzumGet(env, g.acc, `/v1/seller/finance/${u}`).catch((e) => String((e as Error).message).slice(0, 150)));
-      const p = r?.payload ?? r;
-      const a = num(p?.availableForWithdrawal) ?? num(p?.available) ?? num(p?.forWithdraw) ?? num(p?.balance) ?? num(p?.currentBalance);
-      const pr = num(p?.inProcessing) ?? num(p?.processing) ?? num(p?.pending) ?? num(p?.frozen) ?? num(p?.inProgress);
-      if (a !== undefined) { avail += a; any = true; }
-      if (pr !== undefined) { proc += pr; any = true; }
+      shops.forEach((x) => covered.add(x));
+      const t = num(r?.total);
+      if (t === undefined) continue;
+      total += t;
+      any = true;
+      if (own && !r?.selection?.employee) {
+        const ps: any = await uzumGet(env, g.acc, "/v1/seller/finance/payout-schedule").catch(() => null);
+        const np = ps?.nextPayout;
+        const a = num(np?.amount);
+        if (a !== undefined) {
+          avail += a;
+          hasAvail = true;
+          next = { amount: (next?.amount ?? 0) + a, date: np?.date ?? next?.date };
+        }
+      }
     } catch (e) {
       raws.push(String((e as Error).message).slice(0, 200));
     }
   }
-  return any ? { mp: "uzum", ok: true, avail, proc, total: avail + proc, cur: "so'm", raw: raws } : { mp: "uzum", ok: false, note: "Ma'lumot olinmadi", raw: raws };
+  if (!any) return { mp: "uzum", ok: false, note: "Ma'lumot olinmadi", raw: raws };
+  return hasAvail
+    ? { mp: "uzum", ok: true, avail, proc: Math.max(0, total - avail), total, cur: "so'm", next, raw: raws }
+    : { mp: "uzum", ok: true, total, cur: "so'm", note: "Jami balans", raw: raws };
 }
 
 /** WB: finance-api /api/v1/account/balance (token "Moliya"/"Balans" huquqi bilan) */
@@ -42,7 +63,7 @@ export async function wbMoney(env: Env): Promise<MpMoney> {
   if (!res.ok) return { mp: "wb", ok: false, note: res.status === 401 || res.status === 403 ? "Token'da «Moliya/Balans» huquqi yo'q" : `WB xato ${res.status}`, raw: t.slice(0, 300) };
   const j = JSON.parse(t || "{}");
   const cur = num(j.current) ?? 0, fw = num(j.for_withdraw) ?? 0;
-  return { mp: "wb", ok: true, avail: fw, proc: Math.max(0, cur - fw), total: cur, cur: j.currency === "RUB" ? "₽" : j.currency || "₽", raw: j };
+  return { mp: "wb", ok: true, avail: fw, proc: Math.max(0, cur - fw), total: cur, cur: curName(j.currency), raw: j };
 }
 
 /** Ozon: /v1/finance/balance (mavjud bo'lsa) */
@@ -59,5 +80,5 @@ export async function ozonMoney(env: Env): Promise<MpMoney> {
   const j = JSON.parse(t || "{}");
   const tot = j?.total ?? j?.result ?? j;
   const end = num(tot?.closing_balance?.value) ?? num(tot?.closing_balance) ?? num(tot?.balance);
-  return end !== undefined ? { mp: "ozon", ok: true, avail: end, proc: 0, total: end, cur: "₽", raw: j } : { mp: "ozon", ok: false, note: "Format noma'lum", raw: j };
+  return end !== undefined ? { mp: "ozon", ok: true, total: end, cur: curName(tot?.closing_balance?.currency_code), note: "Joriy balans", raw: j } : { mp: "ozon", ok: false, note: "Format noma'lum", raw: j };
 }

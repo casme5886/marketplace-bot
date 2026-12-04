@@ -206,6 +206,14 @@ html[data-theme=dark] .fli i{background:var(--soft)}
 .selbar{position:sticky;top:8px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:0 10px 26px rgba(76,29,149,.18)}
 .selbar b{flex:1;font-size:14.5px}.selbar small{color:var(--mute)}
 .selbar .btn{min-height:40px}
+.fin .finr{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.fin .fint{margin-left:auto;font-family:var(--fd);font-size:17px}
+.fin .fing{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fin .fing>div{background:var(--soft);border-radius:12px;padding:9px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.fin .fing small{font-size:11.5px;color:var(--mute)}
+.fin .fing b{font-size:15px;white-space:nowrap}
+.fin .fintot{justify-content:space-between;background:var(--acc-soft);color:var(--acc-ink);border-radius:12px;padding:10px 12px;font-size:14px}
+.fin .fintot b{font-family:var(--fd);font-size:18px;text-align:right}
 /* ---- Merko uslubi ---- */
 main{zoom:var(--z)}
 .card,.tile,.link{border-color:transparent;box-shadow:var(--sh);border-radius:20px}
@@ -648,7 +656,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (tab === "lost") loadLost();
     if (tab === "tasks") loadWatches();
     if (tab === "orders" || tab === "home") loadOrders(false);
-    if (tab === "home") loadHomeStats(false);
+    if (tab === "home") { loadHomeStats(false); loadHomeFin(false); }
     if (tab === "new" && S.me && S.me.shops.length && !S.nw.shop) pickShop(S.me.shops[0].id);
   }
   function vReg() {
@@ -1743,6 +1751,9 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       h += "</button>";
     }
 
+    // 💰 Moliya
+    if (hasMp) h += finCard();
+
     // 🎯 FBO slotlar
     if (me.shops.length) {
       h += '<div class="card row slotc"><span class="ic">' + ic("cal") + '</span><span class="grow"><b>' + (me.watching ? me.watching + " ta slot qidirilmoqda" : "FBO slot kuzatuvi") + "</b><small>" +
@@ -1765,6 +1776,38 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       return '<button type="button" class="tile qai" ' + (x[0] ? 'data-go="' + x[0] + '"' : x[5]) + '><span class="ic' + (x[4] ? " " + x[4] : "") + '">' + ic(x[1]) + "</span><b>" + x[2] + "</b><span>" + x[3] + "</span></button>";
     }).join("") + "</div></div>";
     return h;
+  }
+  function finCard() {
+    var F = S.fin;
+    var h = '<div class="card col fin" style="gap:12px"><div class="row" style="justify-content:space-between"><b style="font-size:16px">💰 Moliya</b>' +
+      '<button type="button" class="btn" data-act="finre" style="min-height:32px;padding:0 10px;font-size:12.5px">' + (F && F.busy ? "…" : "Yangilash") + "</button></div>";
+    if (!F || !F.list) return h + '<div class="skel" style="height:120px;margin:0"></div></div>';
+    if (F.err) return h + '<small class="muted">' + esc(F.err) + "</small></div>";
+    var tot = {};
+    F.list.forEach(function (x) {
+      h += '<div class="finr"><div class="row" style="gap:8px">' + mark(x.mp, 22) + "<b>" + MPN[x.mp] + "</b>" + (x.ok ? '<b class="fint">' + money(x.total, x.cur) + "</b>" : '<small class="muted" style="margin-left:auto">' + esc(x.note || "—") + "</small>") + "</div>";
+      if (x.ok) {
+        var c = x.cur || "so'm";
+        tot[c] = (tot[c] || 0) + Number(x.total || 0);
+        if (x.avail !== undefined) {
+          h += '<div class="fing"><div><small>Hisobda (yechsa bo\'ladi)</small><b>' + money(x.avail, x.cur) + "</b>" + (x.next && x.next.date ? "<small>" + esc(fmtYmd(x.next.date)) + " to'lanadi</small>" : "") + "</div>" +
+            "<div><small>Jarayonda</small><b>" + money(x.proc, x.cur) + "</b><small>hali yetkazilmagan / yig'ilmoqda</small></div></div>";
+        } else if (x.note) h += '<small class="muted">' + esc(x.note) + "</small>";
+      }
+      h += "</div>";
+    });
+    var ks = Object.keys(tot);
+    if (ks.length) h += '<div class="row fintot"><span>Jami mablag\'</span><b>' + ks.map(function (c) { return money(tot[c], c); }).join(" + ") + "</b></div>";
+    return h + "</div>";
+  }
+  function fmtYmd(s) { var M = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]; var p = String(s).split("-"); return p.length === 3 ? Number(p[2]) + "-" + M[Number(p[1]) - 1] : s; }
+  function loadHomeFin(force) {
+    if (!S.me || !(S.me.shops.length || S.me.mp.oz || S.me.mp.wb)) return;
+    if (!force && S.fin && (S.fin.busy || Date.now() - (S.fin.at || 0) < 5 * 60e3)) return;
+    S.fin = Object.assign(S.fin || {}, { busy: true });
+    api("finance" + (force ? "?force=1" : "")).then(function (j) { S.fin = { at: Date.now(), list: j.list }; })
+      .catch(function (e) { S.fin = { at: Date.now(), list: [], err: e.message }; })
+      .then(function () { if (S.tab === "home") render(); });
   }
   function fmtToday() {
     var d = new Date(Date.now() + 5 * 3600e3);
@@ -3107,6 +3150,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }
       return confirmBox("Buyurtma yig'ishga o'tkazilsinmi?").then(function (ok) { if (ok) run(); });
     }
+    if (d.act === "finre") { loadHomeFin(true); return render(); }
     if (d.act === "near3") { S.nw.sel = S.nw.days.slice(0, 3).map(function (x) { return x.ymd; }); return render(); }
     if (d.act === "phone") {
       if (!TG || !TG.requestContact || !initData) return toast("Bu faqat Telegram ichida ishlaydi");
@@ -3166,7 +3210,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }).catch(function (e) { haptic("error"); toast(e.message); });
     }
     loadOrders(false);
-    loadHomeStats(false);
+    loadHomeStats(false); loadHomeFin(false);
     loadNtf();
     var hs = (location.hash || "").slice(1);
     if (["new", "tasks", "orders", "profile", "ntf", "admin", "stock", "lost"].indexOf(hs) >= 0) go(hs);
