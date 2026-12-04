@@ -2446,7 +2446,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         ["🏷", "Stikerlar", "SKU, QR va oxirgi 4 raqam — saqlang yoki botga yuboring.", "t2"],
         ["🚚", "Topshirish", "Punkt va vaqtni tanlang. Joy bo'lmasa, bot kutib band qiladi.", "t2"],
         ["🧩", "Bo'lib topshirish", "Ko'p buyurtmani 2–5 qismga bo'lib, yaqin punktlarga.", "t2"]
-      ].concat(!me.staff ? [
+      ].concat(me.owner || !me.staff ? [
         "Yo'qolgan tovarlar",
         ["🔎", "Yo'qolganini topish", "Qabul qilinmagan, kam chiqqan va qaytmagan tovarlar — soni va summasi bilan.", "t3"],
         ["📝", "Kompensatsiya arizasi", "Uzum talab qiladigan ariza va kelishuv — tayyor Word faylda.", "t3"],
