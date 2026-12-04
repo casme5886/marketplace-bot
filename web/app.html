@@ -1129,7 +1129,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     ["inn", "JSHSHIR / STIR", "YATT — JSHSHIR (14 raqam), MChJ — STIR (9 raqam)"],
     ["account", "Hisob raqam", "soliq.uz'da YATT/MChJ'ga biriktirilgan asosiy hisob raqam"],
     ["mfo", "MFO", "Bank kodi (5 raqam) — kiritsangiz bank nomi o'zi chiqadi"],
-    ["bank", "Bank", "MFO bo'yicha avtomatik to'ldiriladi"],
+    ["bank", "Bank", "MFO bo'yicha avtomatik — o'zgartirib bo'lmaydi"],
     ["address", "Manzil", "YATT — ro'yxatdan o'tgan manzil, MChJ — yuridik manzil"],
     ["oked", "IFUT (ОКЭД)", "Faqat MChJ uchun", "mchj"],
     ["cert", "Guvohnoma / ro'yxatdan o'tish ID raqami", "YATT hujjatidan", "yatt"],
@@ -1151,7 +1151,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var kind = c.kind || f.kind || "yatt";
       h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-clk="yatt" class="' + (kind === "yatt" ? "on" : "") + '">YATT</button><button type="button" data-clk="mchj" class="' + (kind === "mchj" ? "on" : "") + '">MChJ</button></div>';
       h += SF.filter(function (x) { return !x[3] || x[3] === kind; }).map(function (x) {
-        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="15.03.2025"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + "><small>" + x[2] + "</small></label>";
+        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="15.03.2025"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
       }).join("");
       h += '<button type="button" class="btn dark" data-cls="1">Saqlash</button>';
     }
@@ -1195,6 +1195,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.cls) {
       var fm = clForm(); fm.kind = c.kind || (c.seller && c.seller.kind) || "yatt";
       if (!fm.fio || !fm.inn || !fm.account || !fm.mfo) { toast("F.I.Sh., JSHSHIR/STIR, hisob raqam va MFO majburiy"); return true; }
+      if (!MFO_BANK[fm.mfo]) { toast("MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring"); return true; }
+      fm.bank = MFO_BANK[fm.mfo];
       b.disabled = true;
       api("lost/seller", { seller: fm }).then(function (j) { toast(j.msg); c.seller = j.seller; c.edit = false; c.form = null; render(); }).catch(function (e) { toast(e.message); b.disabled = false; });
       return true;
@@ -1227,14 +1229,13 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (!hint.dataset.orig) hint.dataset.orig = hint.textContent;
     var name = v.length === 5 ? MFO_BANK[v] : "";
     if (name) {
-      if (bank && (!bank.value || bank.dataset.auto === "1")) { bank.value = name; bank.dataset.auto = "1"; }
+      if (bank) bank.value = name;
       hint.textContent = "✓ " + name; hint.style.color = "var(--acc-ink)";
     } else {
-      if (bank && bank.dataset.auto === "1") { bank.value = ""; bank.dataset.auto = ""; }
-      hint.textContent = v.length === 5 ? "Bu MFO ro'yxatda topilmadi — bank nomini qo'lda yozing" : hint.dataset.orig; hint.style.color = "";
+      if (bank) bank.value = "";
+      hint.textContent = v.length === 5 ? "Bu MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring" : hint.dataset.orig; hint.style.color = v.length === 5 ? "var(--red)" : "";
     }
   });
-  document.addEventListener("input", function (e) { var el = e.target; if (el && el.getAttribute("data-sf") === "bank") el.dataset.auto = ""; });
   function clForm() {
     var o = Object.assign({}, S.cl.form || S.cl.seller || {});
     [].forEach.call(M.querySelectorAll("[data-sf]"), function (el) { o[el.getAttribute("data-sf")] = el.value.trim(); });

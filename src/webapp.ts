@@ -13,6 +13,7 @@ import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
 import { tzOffset } from "./format";
 import * as CL from "./clients";
+import { MFO_BANK } from "./mfo";
 import { svcAccId, uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
@@ -1027,7 +1028,9 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         if (body && body.seller) {
           const f = body.seller;
           const str = (k: string, n = 200) => String(f[k] ?? "").trim().slice(0, n);
-          const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: str("bank"), mfo: str("mfo", 10), address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12) };
+          const mfo = str("mfo", 10).replace(/\D/g, "");
+          if (!MFO_BANK[mfo]) return fail("MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring");
+          const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: MFO_BANK[mfo], mfo, address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12) };
           await lc.store.put("claim:seller", JSON.stringify(seller));
           return json({ ok: true, msg: "Rekvizitlar saqlandi", seller });
         }
