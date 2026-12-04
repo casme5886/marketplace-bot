@@ -117,12 +117,16 @@ const day = (ms: number) => {
 
 const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)"];
 
-async function scan(env: Env, monthsArr: string[], progress: (step: number, note: string) => void): Promise<Report> {
+/** Qidiruv doirasi: qaysi profil va qaysi do'konlar (mijoz uchun — faqat o'z do'konlari) */
+export type LostScope = { acc: { id: string; label: string }; shops: { id: number; name: string }[] }[];
+
+async function scan(env: Env, monthsArr: string[], progress: (step: number, note: string) => void, scope?: LostScope): Promise<Report> {
   const months = new Set(monthsArr);
   const oldest = Math.min(...monthsArr.map((ym) => Date.UTC(+ym.slice(0, 4), +ym.slice(4) - 1, 1) - TZ));
   const rep: Report = { t: Date.now(), months: monthsArr, fbo: [], fbs: [], missing: [], defected: [], returns: [], checked: { shops: 0, skus: 0, invoices: 0, fbsInvoices: 0, returns: 0 }, errs: [] };
-  const accs = await uzumAccounts(env);
-  const all: { acc: (typeof accs)[number]; shops: { id: number; name: string }[] }[] = [];
+  const accs = scope ? [] : await uzumAccounts(env);
+  const all: { acc: { id: string; label: string }; shops: { id: number; name: string }[] }[] = scope ? scope.map((x) => ({ acc: x.acc, shops: x.shops })) : [];
+  const allowed = scope ? new Set(scope.flatMap((x) => x.shops.map((sh) => sh.id))) : null;
   for (const a of accs) {
     try {
       all.push({ acc: a, shops: await uzumShops(env, a.id) });
@@ -244,6 +248,11 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         const arr = Array.isArray(list) ? list : [];
         rep.checked.fbsInvoices += arr.length;
         for (const x of arr) {
+          if (allowed) {
+            // Mijoz rejimi: faqat o'z do'konlariga tegishli nakladnoylar
+            const sid = Number(x.shopId ?? x.shop?.id ?? 0);
+            if (!sid || !allowed.has(sid)) continue;
+          }
           const n = Number(x.numberOrders ?? 0), ok = Number(x.numberAcceptedOrders ?? 0);
           if (ok >= n) continue;
           if (!inMonths(x.acceptedDate ? Number(x.acceptedDate) : x.dateCreated ? Number(x.dateCreated) : null, months)) continue;
@@ -469,40 +478,41 @@ export async function runLostSearch(env: Env, chatId: number, messageId: number,
 /* ---------- 📱 Mini App: fon rejimida qidiruv (holati KV'da) ---------- */
 
 export interface LostProg { months: string[]; step: number; note: string; t0: number; err?: string }
-export async function lostProgress(env: Env): Promise<LostProg | null> {
-  const raw = await env.STATE.get("lost:prog");
+export async function lostProgress(env: Env, store: KVNamespace = env.STATE): Promise<LostProg | null> {
+  const raw = await store.get("lost:prog");
   return raw ? (JSON.parse(raw) as LostProg) : null;
 }
-export async function startLostScan(env: Env, months: string[]): Promise<boolean> {
-  if (await env.STATE.get("lost:job")) return false;
-  await env.STATE.put("lost:job", "1", { expirationTtl: 600 });
+/** Qidiruvni fonda boshlaydi. store — natija saqlanadigan joy (mijozda alohida), scope — qaysi do'konlar */
+export async function startLostScan(env: Env, months: string[], store: KVNamespace = env.STATE, scope?: LostScope): Promise<boolean> {
+  if (await store.get("lost:job")) return false;
+  await store.put("lost:job", "1", { expirationTtl: 600 });
   const prog: LostProg = { months, step: 0, note: "", t0: Date.now() };
-  await env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 });
+  await store.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 });
   (async () => {
     let last = 0;
     try {
-      const rep = await scan(env, months, (s, n) => {
-        prog.step = s;
+      const rep = await scan(env, months, (st, n) => {
+        prog.step = st;
         prog.note = n;
         if (Date.now() - last > 1500) {
           last = Date.now();
-          env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
+          store.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
         }
-      });
-      await env.STATE.put(keyOf(months), JSON.stringify(rep), { expirationTtl: 86400 * 3 });
-      await env.STATE.delete("lost:prog");
+      }, scope);
+      await store.put(keyOf(months), JSON.stringify(rep), { expirationTtl: 86400 * 3 });
+      await store.delete("lost:prog");
     } catch (e) {
       prog.err = (e as Error).message.slice(0, 200);
-      await env.STATE.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
+      await store.put("lost:prog", JSON.stringify(prog), { expirationTtl: 900 }).catch(() => {});
     } finally {
-      await env.STATE.delete("lost:job");
+      await store.delete("lost:job");
     }
   })();
   return true;
 }
 /** Oxirgi natija (yoshidan qat'i nazar) */
-export async function lastLost(env: Env, months: string[]): Promise<Report | null> {
-  const raw = await env.STATE.get(keyOf(months));
+export async function lastLost(env: Env, months: string[], store: KVNamespace = env.STATE): Promise<Report | null> {
+  const raw = await store.get(keyOf(months));
   return raw ? (JSON.parse(raw) as Report) : null;
 }
 export const LOST_STEPS = STEPS;

@@ -534,7 +534,7 @@ async function saveMp(env: Env, uid: number, m: MpCreds) {
 }
 
 /** KV ning mijozga ajratilgan bo'limi */
-function prefixedKV(kv: KVNamespace, pre: string): KVNamespace {
+export function prefixedKV(kv: KVNamespace, pre: string): KVNamespace {
   return {
     get: (k: string, ...a: any[]) => (kv.get as any)(pre + k, ...a),
     put: (k: string, v: any, o?: any) => kv.put(pre + k, v, o),

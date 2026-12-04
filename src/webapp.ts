@@ -13,7 +13,7 @@ import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
 import { tzOffset } from "./format";
 import * as CL from "./clients";
-import { uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
+import { svcAccId, uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbHandoverSupply } from "./orders";
@@ -22,7 +22,7 @@ import { stockApi } from "./stockweb";
 import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
 import { sendDocument } from "./telegram";
 import { buildAgreement, buildClaim, type ClaimItem, type Seller } from "./claimdoc";
-import { LOST_STEPS, lastLost, lastMonths, lostDetailData, lostProgress, monthLabel, startLostScan } from "./lost";
+import { LOST_STEPS, type LostScope, lastLost, lastMonths, lostDetailData, lostProgress, monthLabel, startLostScan } from "./lost";
 import { wbEnabled } from "./wb";
 import { bookings } from "./booklog";
 import { getStats, periodRange, type PeriodKey } from "./stats";
@@ -546,6 +546,17 @@ async function orderAct(env: Env, v: Viewer, mp: string, id: string, act: string
 
 /* ---------- 🛡 Admin panel (faqat egasi) ---------- */
 
+/** Yo'qolgan tovarlar: admin — barcha profillar; mijoz — faqat o'z do'konlari, natijalar alohida saqlanadi */
+async function lostCtx(env: Env, v: Viewer): Promise<{ store: KVNamespace; scope?: LostScope } | { err: string }> {
+  if (await isOwner(env, v)) return { store: env.STATE };
+  const c = await CL.getClient(env, v.uid);
+  if (!c || !c.shops.length) return { err: "Avval Uzum do'koningizni ulang" };
+  if (!CL.subActive(c)) return { err: "Obunangiz tugagan — Profil bo'limida uzaytiring" };
+  const svc = await svcAccId(env);
+  if (!svc) return { err: "Xizmat hozircha sozlanmoqda" };
+  return { store: CL.prefixedKV(env.STATE, `t:${v.uid}:`), scope: [{ acc: { id: svc, label: c.name }, shops: c.shops.map((x) => ({ id: x.id, name: x.name })) }] };
+}
+
 async function isOwner(env: Env, v: Viewer) {
   return v.staff && Number(await getOwner(env)) === v.uid;
 }
@@ -972,51 +983,60 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         return json(await stockApi(env, url.pathname.slice(10), q, body));
       // 🔎 Yo'qolgan tovarlar (Uzum hisobotlari solishtiriladi)
       case "/api/lost": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
         const all = lastMonths(6);
         const months = (q.get("m") ?? "").split(",").filter((x) => all.includes(x));
         const sel = months.length ? months : all.slice(0, 3);
-        const prog = await lostProgress(env);
-        const hidden: string[] = JSON.parse((await env.STATE.get("lost:hidden")) ?? "[]");
-        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel), hidden });
+        const prog = await lostProgress(env, lc.store);
+        const hidden: string[] = JSON.parse((await lc.store.get("lost:hidden")) ?? "[]");
+        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel, lc.store), hidden });
       }
       case "/api/lost/hide": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
         const keys = (Array.isArray(body.keys) ? body.keys : []).map((k: unknown) => String(k).slice(0, 200)).slice(0, 100);
-        let hidden: string[] = JSON.parse((await env.STATE.get("lost:hidden")) ?? "[]");
+        let hidden: string[] = JSON.parse((await lc.store.get("lost:hidden")) ?? "[]");
         if (body.all === "show") hidden = [];
         else if (body.on === false) hidden = hidden.filter((k) => !keys.includes(k));
         else hidden = [...new Set([...hidden, ...keys])].slice(-2000);
-        await env.STATE.put("lost:hidden", JSON.stringify(hidden));
+        await lc.store.put("lost:hidden", JSON.stringify(hidden));
         return json({ ok: true, hidden });
       }
       case "/api/lost/run": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
         const all = lastMonths(6);
         const months = (Array.isArray(body.months) ? body.months : []).map(String).filter((x: string) => all.includes(x));
         if (!months.length) return fail("Kamida bitta oyni tanlang");
-        const started = await startLostScan(env, months);
+        const started = await startLostScan(env, months, lc.store, lc.scope);
         return json({ ok: true, started, msg: started ? "Qidiruv boshlandi" : "Qidiruv allaqachon ketyapti" });
       }
       case "/api/lost/detail": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
-        return json({ ok: true, ...(await lostDetailData(env, String(q.get("acc") ?? ""), Number(q.get("shop")), Number(q.get("inv")))) });
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
+        const shopQ = Number(q.get("shop"));
+        if (lc.scope && !lc.scope.some((x) => x.shops.some((sh) => sh.id === shopQ))) return fail("Bu do'kon sizga tegishli emas", 403);
+        const accQ = lc.scope ? lc.scope[0].acc.id : String(q.get("acc") ?? "");
+        return json({ ok: true, ...(await lostDetailData(env, accQ, shopQ, Number(q.get("inv")))) });
       }
       // 📄 Uzum kompensatsiya hujjatlari (da'vo arizasi + qo'shimcha shartnoma)
       case "/api/lost/seller": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
         if (body && body.seller) {
           const f = body.seller;
           const str = (k: string, n = 200) => String(f[k] ?? "").trim().slice(0, n);
           const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: str("bank"), mfo: str("mfo", 10), address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12) };
-          await env.STATE.put("claim:seller", JSON.stringify(seller));
+          await lc.store.put("claim:seller", JSON.stringify(seller));
           return json({ ok: true, msg: "Rekvizitlar saqlandi", seller });
         }
-        return json({ ok: true, seller: JSON.parse((await env.STATE.get("claim:seller")) ?? "null") });
+        return json({ ok: true, seller: JSON.parse((await lc.store.get("claim:seller")) ?? "null") });
       }
       case "/api/lost/claim": {
-        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
-        const seller = JSON.parse((await env.STATE.get("claim:seller")) ?? "null") as Seller | null;
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
+        const seller = JSON.parse((await lc.store.get("claim:seller")) ?? "null") as Seller | null;
         if (!seller || !seller.fio || !seller.inn || !seller.account || !seller.mfo) return fail("Avval rekvizitlarni to'ldiring (F.I.Sh., STIR/JSHSHIR, hisob raqam, MFO)");
         const items: ClaimItem[] = (Array.isArray(body.items) ? body.items : []).slice(0, 200).map((i: any) => ({
           name: String(i.name ?? "").slice(0, 200),

@@ -1347,7 +1347,10 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       ["stats", "chart", "Statistika", "Sotuv va top", "", ""]
     ];
     if (me.owner) qa.push(["stock", "box", "FBS ombor", "Merko qoldig'i", "", ""], ["lost", "search", "Yo'qolgan tovarlar", "Qaytmagan tovarni topish", "red", ""], ["help", "book", "Qo'llanma", "Ulash va imkoniyatlar", "", ""]);
-    else if (!me.staff && !(me.mp.oz && me.mp.wb)) qa.push(["profile", "link", "Ozon / WB ulash", "Buyurtmalar shu yerda", "", ""]);
+    else {
+      if (!me.staff && me.shops && me.shops.length) qa.push(["lost", "search", "Yo'qolgan tovarlar", "Qaytmagan tovarni topish", "red", ""]);
+      if (!me.staff && !(me.mp.oz && me.mp.wb)) qa.push(["profile", "link", "Ozon / WB ulash", "Buyurtmalar shu yerda", "", ""]);
+    }
     h += '<div class="col"><div class="lbl">Tezkor amallar</div><div class="qa">' + qa.map(function (x) {
       return '<button type="button" class="tile qai" ' + (x[0] ? 'data-go="' + x[0] + '"' : x[5]) + '><span class="ic' + (x[4] ? " " + x[4] : "") + '">' + ic(x[1]) + "</span><b>" + x[2] + "</b><span>" + x[3] + "</span></button>";
     }).join("") + "</div></div>";
@@ -2418,10 +2421,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         ["🚚", "FBS topshirish nakladnoyi", "«➕ Yangi» → FBS → buyurtmalar → punkt va vaqt. Joy bo'lmasa, bot kuzatib band qiladi."],
         ["🧩", "Bo'lib topshirish", "Ko'p buyurtmani 2–5 qismga bo'lib, bir tumandagi yaqin punktlarga topshirish. Qism soni va eng kam buyurtmani o'zingiz tanlaysiz."],
         ["📊", "Statistika", "Buyurtmalar soni, summa va eng ko'p sotilgan mahsulotlar."]
-      ].concat(me.owner ? [
+      ].concat(!me.staff ? [
         ["🔎", "Yo'qolgan tovarlarni topish", "Bot Uzum hisobotlarini tekshiradi: omborga olib borilgan, lekin qabul qilinmagan, kam chiqqan yoki qaytmagan tovarlar, pullik saqlashda qolgan qaytarishlar va brak. Har biri uchun nechta, qaysi tovar va qancha pul ekanini ko'rsatadi. Asosiy → «Yo'qolgan tovarlar»."],
         ["📝", "Kompensatsiya arizasi", "Yo'qolgan tovar uchun Uzum talab qiladigan ariza va kelishuvni bot o'zi to'ldiradi: rekvizitlar, tovarlar, shtrix-kod, narx va komissiya. Tayyor Word faylni yuklab olasiz yoki botga yuboriladi. Murojaat matni o'zbek va rus tilida."],
-        ["🙈", "«Kerak emas» belgisi", "O'zingiz olib bormagan yoki allaqachon hal bo'lgan tovarni bir bosishda ro'yxatdan yashirasiz. Xohlasangiz qayta ko'rsatish mumkin."],
+        ["🙈", "«Kerak emas» belgisi", "O'zingiz olib bormagan yoki allaqachon hal bo'lgan tovarni bir bosishda ro'yxatdan yashirasiz. Xohlasangiz qayta ko'rsatish mumkin."]
+      ] : []).concat(me.owner ? [
         ["🔄", "FBS qoldig'ini Merko bilan bog'lash", "Merko omboridagi qoldiq Uzum FBS'ga avtomatik yuboriladi: do'konda sotilsa, Uzum'da ham kamayadi. Nomi yoki shtrix-kodi har xil bo'lsa ham, bot mos mahsulotni o'zi taklif qiladi — tasdiqlash kifoya."]
       ] : []));
     } else if (mp === "ozon") {
