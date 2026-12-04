@@ -575,7 +575,10 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         if (left > 0) rep.charges.push({ ...c, amount: left });
       }
     } catch (e) {
-      rep.errs.push(`Moliya ${a.label}: ${(e as Error).message.slice(0, 100)}`);
+      const m = (e as Error).message;
+      rep.errs.push(/40[13]|forbidden|access|доступ/i.test(m)
+        ? `Moliya hisoboti ochilmadi (${a.label}): Uzum kabinetida bot raqamiga moliya (Финансы) bo'limini ko'rish huquqini bering — Сотрудники → xodim → huquqlar.`
+        : `Moliya ${a.label}: ${m.slice(0, 100)}`);
     }
   }
   rep.unpaid.sort((x, y) => y.days - x.days);
