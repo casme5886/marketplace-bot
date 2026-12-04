@@ -58,9 +58,20 @@ export async function uzumMoney(env: Env, groups: { acc: string; shops: number[]
 /** WB: finance-api /api/v1/account/balance (token "Moliya"/"Balans" huquqi bilan) */
 export async function wbMoney(env: Env): Promise<MpMoney> {
   if (!env.WB_API_TOKEN) return { mp: "wb", ok: false, note: "Ulanmagan" };
-  const res = await fetch("https://finance-api.wildberries.ru/api/v1/account/balance", { headers: { Authorization: env.WB_API_TOKEN } });
+  // WB balans API: daqiqasiga 1 so'rov — oxirgi javob saqlanadi, 70 soniyadan tez qayta so'ralmaydi
+  const ck = "fin:wb:last";
+  const last = JSON.parse((await env.STATE.get(ck)) ?? "null") as { t: number; m: MpMoney } | null;
+  if (last && Date.now() - last.t < 70e3) return last.m;
+  const m = await wbMoneyFetch(env);
+  if (m.ok) await env.STATE.put(ck, JSON.stringify({ t: Date.now(), m }), { expirationTtl: 7 * 86400 });
+  else if (last?.m.ok) return last.m;
+  return m;
+}
+
+async function wbMoneyFetch(env: Env): Promise<MpMoney> {
+  const res = await fetch("https://finance-api.wildberries.ru/api/v1/account/balance", { headers: { Authorization: env.WB_API_TOKEN ?? "" } });
   const t = await res.text();
-  if (!res.ok) return { mp: "wb", ok: false, note: res.status === 401 || res.status === 403 ? "Token'da «Moliya/Balans» huquqi yo'q" : `WB xato ${res.status}`, raw: t.slice(0, 300) };
+  if (!res.ok) return { mp: "wb", ok: false, note: res.status === 401 || res.status === 403 ? "Token'da «Moliya/Balans» huquqi yo'q" : res.status === 429 ? "WB band — 1 daqiqadan keyin yangilang" : `WB xato ${res.status}`, raw: t.slice(0, 300) };
   const j = JSON.parse(t || "{}");
   const cur = num(j.current) ?? 0, fw = num(j.for_withdraw) ?? 0;
   return { mp: "wb", ok: true, avail: fw, proc: Math.max(0, cur - fw), total: cur, cur: curName(j.currency), raw: j };
