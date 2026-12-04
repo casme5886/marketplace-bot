@@ -339,6 +339,20 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .olist{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.45;color:var(--ink)}
 .xbtn{flex:none;border:0;border-radius:10px;background:var(--soft);color:var(--mute);font-size:12.5px;font-weight:600;padding:7px 10px;min-height:32px}
 .xbtn:hover{color:var(--red)}
+.cfm{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,0);-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0);transition:background .16s,backdrop-filter .16s}
+.cfm.in{background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.cfm-box{width:100%;max-width:340px;background:var(--card);border-radius:24px;padding:22px 20px 16px;text-align:center;box-shadow:0 24px 60px -12px rgba(0,0,0,.35);transform:scale(.94);opacity:0;transition:transform .18s cubic-bezier(.2,.9,.3,1.2),opacity .16s}
+.cfm.in .cfm-box{transform:scale(1);opacity:1}
+.cfm-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:16px;background:var(--acc-soft);display:flex;align-items:center;justify-content:center;font-size:26px}
+.cfm-ic.red{background:var(--red-soft)}
+.cfm-t{font-family:var(--fd);font-size:18px;font-weight:700;line-height:1.3}
+.cfm-b{margin-top:8px;font-size:14px;line-height:1.45;color:var(--mute)}
+.cfm-a{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.cfm-a button{min-height:48px;border:0;border-radius:14px;font-weight:700;font-size:15px}
+.cfm-no{background:var(--soft);color:var(--ink)}
+.cfm-yes{background:var(--acc);color:#fff}
+.cfm-yes.red{background:var(--red);color:#fff}
+@media (prefers-reduced-motion:reduce){.cfm,.cfm-box{transition:none}}
 </style>
 </head>
 <body>
@@ -507,11 +521,25 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     clearTimeout(toastT);
     toastT = setTimeout(function () { el.style.display = "none"; }, 3500);
   }
-  function confirmBox(text) {
+  /** Zamonaviy tasdiqlash oynasi (brauzer va Telegram'da bir xil): opts = { title, ok, cancel, danger, icon } */
+  function confirmBox(text, opts) {
+    opts = opts || {};
     return new Promise(function (res) {
-      text = tr(text);
-      if (TG && TG.showConfirm) { try { TG.showConfirm(text, function (ok) { res(!!ok); }); return; } catch (e) {} }
-      res(window.confirm(text));
+      var old = document.getElementById("cfm"); if (old) old.remove();
+      var parts = String(text).split("\n");
+      var title = opts.title || parts[0], body = opts.title ? text : parts.slice(1).join("\n");
+      var ov = document.createElement("div");
+      ov.id = "cfm"; ov.className = "cfm";
+      ov.innerHTML = '<div class="cfm-box" role="alertdialog" aria-modal="true" aria-labelledby="cfm-t">' +
+        (opts.icon ? '<div class="cfm-ic' + (opts.danger ? " red" : "") + '">' + opts.icon + "</div>" : "") +
+        '<div class="cfm-t" id="cfm-t">' + esc(tr(title)) + "</div>" + (body ? '<div class="cfm-b">' + esc(tr(body)).replace(/\n/g, "<br>") + "</div>" : "") +
+        '<div class="cfm-a"><button type="button" class="cfm-no">' + esc(tr(opts.cancel || "Bekor qilish")) + '</button><button type="button" class="cfm-yes' + (opts.danger ? " red" : "") + '">' + esc(tr(opts.ok || "Ha")) + "</button></div></div>";
+      var done = function (v) { ov.classList.remove("in"); setTimeout(function () { ov.remove(); }, 160); document.removeEventListener("keydown", key); res(v); };
+      var key = function (e) { if (e.key === "Escape") done(false); if (e.key === "Enter") done(true); };
+      ov.addEventListener("click", function (e) { if (e.target === ov) return done(false); if (e.target.closest(".cfm-yes")) { haptic("success"); done(true); } else if (e.target.closest(".cfm-no")) done(false); });
+      document.addEventListener("keydown", key);
+      document.body.appendChild(ov);
+      requestAnimationFrame(function () { ov.classList.add("in"); var y = ov.querySelector(".cfm-yes"); if (y) y.focus(); });
     });
   }
 
@@ -940,7 +968,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.lclaim) { claimOpen(); return true; }
     if (d.lhide) {
       var keys = d.lhide.split("|");
-      confirmBox("Bu yozuv ro'yxatdan olib tashlansinmi? (masalan, tovarni o'zingiz olib bormagan bo'lsangiz)").then(function (ok) {
+      var fboHide = /^fbo:/.test(keys[0]);
+      confirmBox(fboHide ? "Bu tovar yo'qolganlar ro'yxatidan, umumiy summadan va kompensatsiya arizasidan chiqariladi. Keyin «Qaytarish» orqali qaytarishingiz mumkin." : "Yozuv ro'yxatdan va umumiy summadan chiqariladi. Keyin «Qaytarish» orqali qaytarishingiz mumkin.", {
+        title: fboHide ? "O'zingiz olib bormaganmisiz?" : "Bu yozuv kerak emasmi?",
+        icon: "🗂", ok: "Ha, olib tashlash", cancel: "Bekor qilish", danger: true
+      }).then(function (ok) {
         if (!ok) return;
         S.lost.hidden = (S.lost.hidden || []).concat(keys); render();
         api("lost/hide", { keys: keys }).then(function (j) { S.lost.hidden = j.hidden; toast("Olib tashlandi"); render(); }).catch(function (e) { toast(e.message); loadLost(); });
