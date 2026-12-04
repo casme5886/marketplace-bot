@@ -19,6 +19,7 @@ import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbBoxSticker, wbHandoverSupply } from "./orders";
 import { wbMerge } from "./wb";
+import { ozonMoney, uzumMoney, wbMoney, type MpMoney } from "./finance";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
 import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
@@ -569,6 +570,30 @@ async function lostCtx(env: Env, v: Viewer): Promise<{ store: KVNamespace; scope
   return { store: CL.prefixedKV(env.STATE, `t:${v.uid}:`), scope: [{ acc: { id: svc, label: c.name }, shops: c.shops.map((x) => ({ id: x.id, name: x.name })) }] };
 }
 
+const finCache = new Map<number, { t: number; d: Json }>();
+async function financeFor(env: Env, v: Viewer, raw: boolean): Promise<Json> {
+  const c = finCache.get(v.uid);
+  if (c && Date.now() - c.t < 5 * 60e3 && !raw) return c.d;
+  const owner = await isOwner(env, v);
+  const groups: { acc: string; shops: number[] }[] = [];
+  if (owner) for (const a of await uzumAccounts(env)) groups.push({ acc: a.id, shops: [] });
+  else {
+    const cl = await CL.getClient(env, v.uid);
+    const svc = await svcAccId(env);
+    if (cl && cl.shops.length && svc) groups.push({ acc: svc, shops: cl.shops.map((x) => x.id) });
+  }
+  const me = await mpEnv(env, v);
+  const [uz, oz, wbm] = await Promise.all([
+    groups.length ? uzumMoney(env, groups).catch((e) => ({ mp: "uzum", ok: false, note: String((e as Error).message).slice(0, 120) }) as MpMoney) : Promise.resolve({ mp: "uzum", ok: false, note: "Ulanmagan" } as MpMoney),
+    me?.oz ? ozonMoney(me.env).catch(() => ({ mp: "ozon", ok: false, note: "Xato" }) as MpMoney) : Promise.resolve({ mp: "ozon", ok: false, note: "Ulanmagan" } as MpMoney),
+    me?.wb ? wbMoney(me.env).catch(() => ({ mp: "wb", ok: false, note: "Xato" }) as MpMoney) : Promise.resolve({ mp: "wb", ok: false, note: "Ulanmagan" } as MpMoney),
+  ]);
+  const list = [uz, oz, wbm].map((x) => (raw && owner ? x : { ...x, raw: undefined }));
+  const d: Json = { list, t: Date.now() };
+  if (!raw) finCache.set(v.uid, { t: Date.now(), d });
+  return d;
+}
+
 async function isOwner(env: Env, v: Viewer) {
   return v.staff && Number(await getOwner(env)) === v.uid;
 }
@@ -954,6 +979,8 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const ok = /Band qilindi|qabul qildi/.test(sc.text);
         return json({ ok, msg: plain(sc.text), error: ok ? undefined : plain(sc.text) });
       }
+      case "/api/finance":
+        return json({ ok: true, ...(await financeFor(env, v, q.get("raw") === "1")) });
       case "/api/orders":
         return json({ ok: true, ...(await ordersFor(env, v, q.get("force") === "1")) });
       case "/api/label":
