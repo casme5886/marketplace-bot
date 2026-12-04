@@ -586,7 +586,7 @@ async function adminData(env: Env): Promise<Json> {
   return {
     ok: true,
     free: false,
-    trialDays: 7,
+    trialDays: 3,
     svc: { phone: svc.phone, price: svc.price, contact: svc.contact, acc: !!svc.acc },
     card: await cardInfo(env),
     receipts: await receiptsFor(env),

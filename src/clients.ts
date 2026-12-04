@@ -30,7 +30,7 @@ export interface Client {
   t: number;
 }
 
-const TRIAL_DAYS = 7; // har bir yangi mijozga bepul sinov
+const TRIAL_DAYS = 3; // har bir yangi mijozga bepul sinov
 const DAY = 86400e3;
 const fmtDate = (ms: number) => {
   const d = new Date(ms + 5 * 3600e3);
@@ -50,7 +50,7 @@ export async function getClient(env: Env, uid: number): Promise<Client | null> {
   const raw = await env.STATE.get(`cl:${uid}`);
   if (!raw) return null;
   const c: Client = JSON.parse(raw);
-  // Sinov hali berilmagan (eski «bepul davr» mijozlari ham) — 7 kunlik bepul sinov shu paytdan
+  // Sinov hali berilmagan (eski «bepul davr» mijozlari ham) — 3 kunlik bepul sinov shu paytdan
   if (!c.trial) {
     grantTrial(c);
     await env.STATE.put(`cl:${uid}`, JSON.stringify(c));
@@ -64,7 +64,7 @@ function grantTrial(c: Client) {
 }
 export const inTrial = (c: Client | null) => !!c?.trialEnd && c.sub <= c.trialEnd && c.sub > Date.now();
 const saveClient = (env: Env, c: Client) => env.STATE.put(`cl:${c.uid}`, JSON.stringify(c));
-/** Umumiy bepul davr o'chirildi — endi har bir mijozga 7 kunlik sinov, keyin pullik */
+/** Umumiy bepul davr o'chirildi — endi har bir mijozga 3 kunlik sinov, keyin pullik */
 export const FREE_UNTIL = 0;
 export const freeNow = () => false;
 export const subActive = (c: Client | null) => !!c && c.sub > Date.now();

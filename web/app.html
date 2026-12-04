@@ -607,7 +607,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   }
   function vReg() {
     return '<div class="row"><div class="logo">M</div><div><div style="font-family:var(--fd);font-weight:700;font-size:18px">MarketHub</div><div class="muted" style="font-size:12px">Uzum slotlari — avtomatik</div></div></div>' +
-      '<div class="hero"><div class="t">Avval botda ro\'yxatdan o\'ting</div><div style="font-size:14px;color:var(--hero-mute);line-height:1.45">Ilova do\'koni ulangan foydalanuvchilar uchun. Ro\'yxatdan o\'tish 2 daqiqa: do\'koningizni bot chatida ulaysiz — parol kerak emas. Birinchi 7 kun — bepul.</div></div>' +
+      '<div class="hero"><div class="t">Avval botda ro\'yxatdan o\'ting</div><div style="font-size:14px;color:var(--hero-mute);line-height:1.45">Ilova do\'koni ulangan foydalanuvchilar uchun. Ro\'yxatdan o\'tish 2 daqiqa: do\'koningizni bot chatida ulaysiz — parol kerak emas. Birinchi 3 kun — bepul.</div></div>' +
       '<div class="card col" style="gap:10px"><div class="step"><span>1</span><span>Pastdagi tugmani bosing — bot chatida ko\'rsatma chiqadi</span></div>' +
       '<div class="step"><span>2</span><span>Xizmat raqamini Uzum kabinetingizga <b>Менеджер</b> qilib qo\'shing</span></div>' +
       '<div class="step"><span>3</span><span>Do\'kon ID ni botga yuboring — keyin ilovani qayta oching</span></div></div>' +
@@ -2266,7 +2266,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var until = s.until ? new Date(s.until + 5 * 3600e3).toISOString().slice(0, 10).split("-").reverse().join(".") : "";
       h += '<div class="hero" style="background:var(--acc);gap:8px"><div style="font-size:13px;font-weight:600;opacity:.85">Obuna</div><div class="t" style="font-size:22px">' +
         (s.trial ? "Bepul sinov · " + until + " gacha" : s.active ? until + " gacha" : "Obuna tugagan") + "</div>" +
-        (s.trial ? '<small style="opacity:.9">7 kunlik sinovdan keyin — oylik obuna</small>' : "") +
+        (s.trial ? '<small style="opacity:.9">3 kunlik sinovdan keyin — oylik obuna</small>' : "") +
         (s.price ? '<div style="font-size:13px;opacity:.9">Narx: ' + esc(s.price) + "</div>" : "") +
         (s.pay ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + s.pay.map(function (o) {
           return '<button type="button" class="btn white" data-pay="' + o.id + '">' + o.months + " oy · " + money(o.sum) + (o.off ? " (−" + Math.round(o.off * 100) + "%)" : "") + "</button>";
@@ -2388,7 +2388,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var reg = me.needReg;
     var h = reg
       ? langBlock() + '<div class="row"><div class="logo">M</div><div><div style="font-family:var(--fd);font-weight:700;font-size:18px">MarketHub</div><div class="muted" style="font-size:12px">Uzum · Ozon · WB — bitta ilovada</div></div></div>' +
-        '<div class="hero" style="background:linear-gradient(135deg,#4C1D95,#7C3AED)"><div class="t" style="font-size:22px">Xush kelibsiz' + (me.name ? ", " + esc(me.name) : "") + '!</div><div style="font-size:14px;opacity:.9;line-height:1.45">Boshlash uchun kamida bitta marketpleysni shu yerda ulang — 2 daqiqa. Birinchi 7 kun — bepul.</div></div>'
+        '<div class="hero" style="background:linear-gradient(135deg,#4C1D95,#7C3AED)"><div class="t" style="font-size:22px">Xush kelibsiz' + (me.name ? ", " + esc(me.name) : "") + '!</div><div style="font-size:14px;opacity:.9;line-height:1.45">Boshlash uchun kamida bitta marketpleysni shu yerda ulang — 2 daqiqa. Birinchi 3 kun — bepul.</div></div>'
       : '<button type="button" class="chip" data-go="profile" style="align-self:flex-start">← Profil</button>' + header("📖 Qo'llanma", "Marketpleysni tanlang — shu yerning o'zida ulang");
     h += '<div class="hseg">' + [["uzum", "Uzum"], ["ozon", "Ozon"], ["wb", "WB"]].map(function (t) {
       return '<button type="button" data-hmp="' + t[0] + '" class="' + (mp === t[0] ? "on" : "") + '" aria-pressed="' + (mp === t[0]) + '">' + mark(t[0], 24) + "<span>" + t[1] + "</span>" + (on[t[0]] ? '<i aria-label="ulangan">✓</i>' : "") + "</button>";
@@ -2460,7 +2460,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       ]);
     }
     h += '<div class="lbl" style="margin-top:4px">Umumiy</div>';
-    h += card("💳 Obuna", "Birinchi <b>7 kun — bepul</b>. Keyin oylik obuna" + (price ? " — <b>" + esc(price) + "</b>" : "") + ": Uzum, Ozon, WB, FBO va FBS — <b>hammasi bitta to'lovda, cheksiz</b>. Profil → kartaga o'tkazing → chek suratini yuboring. Admin tasdiqlagach obuna uzayadi. 3 oyga −10%.");
+    h += card("💳 Obuna", "Birinchi <b>3 kun — bepul</b>. Keyin oylik obuna" + (price ? " — <b>" + esc(price) + "</b>" : "") + ": Uzum, Ozon, WB, FBO va FBS — <b>hammasi bitta to'lovda, cheksiz</b>. Profil → kartaga o'tkazing → chek suratini yuboring. Admin tasdiqlagach obuna uzayadi. 3 oyga −10%.");
     h += card("🔔 Bildirishnomalar", "Slot olinganda, yangi buyurtma kelganda va obuna tugashiga oz qolganda bot xabar yuboradi. Hammasi «🔔 Xabarlar» bo'limida 14 kun saqlanadi.");
     if (me.sub && me.sub.contact) h += '<div class="card row" style="gap:10px;border:0;border-radius:22px;box-shadow:0 8px 24px rgba(76,29,149,.10)">' + ic("chat") + '<span class="grow"><b style="font-size:14px">Savol bo\'lsa — yozing</b><small>' + esc(me.sub.contact) + "</small></span></div>";
     return h;
