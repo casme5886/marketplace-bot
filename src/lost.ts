@@ -531,6 +531,7 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
   // 6) Moliya hisoboti: sotilgan, lekin pul tushmagan; e'tiroz qilsa bo'ladigan ushlanmalar
   rep.unpaid = [];
   rep.charges = [];
+  const soldAt = new Map<string, { p: number; t: number }>(); // SKU → oxirgi haqiqiy sotuv narxi (moliya hisobotidan)
   for (const { acc: a, shops } of all) {
     if (!shops.length) continue;
     progress(6, a.label);
@@ -551,6 +552,10 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         const arr = Array.isArray(r?.items) ? r.items : [];
         ex.push(...arr);
         if (arr.length < 100) break;
+      }
+      for (const o of od) {
+        const sk = String(o.product?.skuTitle ?? ""), t = Date.parse(o.orderedAt ?? "") || 0, p = Number(o.sellPrice ?? 0);
+        if (sk && p > 0 && String(o.status) !== "CANCELED" && (soldAt.get(sk)?.t ?? 0) < t) soldAt.set(sk, { p, t });
       }
       for (const o of od) {
         if (String(o.status) !== "PROCESSING" || !shopName.has(Number(o.shopId))) continue;
@@ -603,6 +608,9 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
         : `Moliya ${a.label}: ${m.slice(0, 100)}`);
     }
   }
+  // Kompensatsiya narxi: katalogdagi narx emas, oxirgi haqiqiy sotuv narxi (chegirma bilan)
+  for (const x of rep.packShort ?? []) { const v = soldAt.get(x.sku); if (v) { x.sell = v.p; x.price = v.p; } }
+  for (const x of rep.fbsBack ?? []) { const v = soldAt.get(x.sku); if (v && !x.price) x.price = v.p; }
   rep.unpaid = uniq(rep.unpaid, (x) => `${x.order}:${x.sku}`).sort((x, y) => y.days - x.days);
   rep.charges = uniq(rep.charges, (x) => `${x.shopId}:${x.kind}:${x.ref}:${x.title}:${x.amount}:${x.date}`);
   rep.charges.sort((x, y) => y.amount - x.amount);
