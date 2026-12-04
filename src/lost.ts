@@ -9,7 +9,10 @@
  */
 import type { Env } from "./types";
 import { escapeHtml, tg } from "./telegram";
-import { uzumAccounts, uzumGet, uzumSellerId, uzumShops } from "./uzum";
+import { svcAccId, uzumAccounts, uzumGet, uzumSellerId, uzumShops } from "./uzum";
+import { getOwner } from "./auth";
+import { sendText } from "./telegram";
+import * as CL from "./clients";
 
 type Btn = { text: string; callback_data: string; style?: string };
 export interface LScreen {
@@ -74,6 +77,30 @@ interface FbsBack {
   days: number; // necha kundan beri
   orders: string[]; // buyurtma raqamlari
 }
+/** Qaytarish nakladnoyida Uzum yig'a olmagan (topilmagan) tovar */
+interface PackShort {
+  shop: string;
+  shopId: number;
+  id: string; // qaytarish nakladnoyi
+  type: string;
+  status: string;
+  sku: string;
+  title: string;
+  need: number;
+  packed: number;
+  price: number;
+  date: string;
+}
+/** FBS: yo'lda yoki punktda uzoq turib qolgan buyurtma */
+interface Stuck {
+  shop: string;
+  shopId: number;
+  order: string;
+  status: string;
+  days: number;
+  sum: number;
+  items: string;
+}
 interface Report {
   t: number;
   months: string[];
@@ -83,6 +110,8 @@ interface Report {
   defected: StockLoss[];
   returns: ReturnWait[];
   fbsBack?: FbsBack[];
+  packShort?: PackShort[];
+  stuck?: Stuck[];
   checked: { shops: number; skus: number; invoices: number; fbsInvoices: number; returns: number; fbsReturns?: number };
   errs: string[];
 }
@@ -129,7 +158,12 @@ const day = (ms: number) => {
   return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
 };
 
-const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)", "🔁 FBS qaytgan tovarlar (sizga yetib keldimi)"];
+const STEPS = ["📦 FBO ta'minlashlar (reja ↔ qabul)", "🏭 Ombordagi qoldiqlar (yo'qolgan / nuqsonli)", "🚚 FBS ta'minlashlar (topshirildi ↔ qabul)", "↩️ Qaytarishlar (olib ketilmagan)", "🔁 FBS qaytgan tovarlar va qaytarish nakladnoylari", "⏳ Yo'lda qotib qolgan FBS buyurtmalar"];
+/** Yo'lda (punktda qabul qilingan → saralash) shuncha kundan ko'p tursa — shubhali */
+const STUCK_TRANSIT_DAYS = 7;
+/** Xaridor punktida shuncha kundan ko'p tursa — shubhali (odatda qaytariladi) */
+const STUCK_PICKUP_DAYS = 16;
+const ST_UZ: Record<string, string> = { ACCEPTED_AT_DP: "punktda qabul qilingan", DELIVERING: "yo'lda", DELIVERED: "saralash markazida", DELIVERED_TO_CUSTOMER_DELIVERY_POINT: "xaridor punktida" };
 /** Xaridor qaytargan FBS tovar shu kundan ko'p vaqt qaytarish nakladnoyida ko'rinmasa — shubhali */
 const FBS_BACK_DAYS = 14;
 
@@ -320,6 +354,8 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
   //    ↔ sotuvchiga qaytarish nakladnoylari (FBS turi). Qaytgan dona eng eski voqealarga taqsimlanadi (FIFO);
   //    FBS_BACK_DAYS kundan eski, hali qaytmagan qoldiq — "sizga qaytmagan".
   rep.fbsBack = [];
+  rep.packShort = [];
+  rep.stuck = [];
   rep.checked.fbsReturns = 0;
   const pages = async <T,>(f: (page: number) => Promise<T[]>, max = 30): Promise<T[]> => {
     const out: T[] = [];
@@ -364,17 +400,49 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
             add(String(it.skuTitle ?? ""), { t: Number(o.dateCancelled ?? o.acceptedDate ?? 0), n: Number(it.amount ?? 1) || 1, order: String(o.publicId ?? o.id) });
           }
         }
-        if (!ev.size) continue;
-        // Sotuvchiga qaytarilganlar (FBS qaytarish nakladnoylari, bekor qilinmaganlari)
+        // Sotuvchiga qaytarish nakladnoylari: FBS — qaytgan donalar; har qanday turi — yig'ilmay qolganlar
         const back = new Map<string, number>();
         const rets = await pages<any>((page) => uzumGet<any[]>(env, a.id, `/seller/shop/${s.id}/return?${qs({ page, size: 20 })}`).then((r) => (Array.isArray(r) ? r : [])), 20);
         for (const x of rets) {
-          if (String(x.type) !== "FBS" || /CANCEL/i.test(String(x.status ?? ""))) continue;
-          rep.checked.fbsReturns!++;
+          const status = String(x.status ?? "");
+          if (/CANCEL/i.test(status)) continue;
+          const isFbs = String(x.type) === "FBS";
+          const packedStage = /ASSEMBLED|COMPLETE|ISSUED|DONE/i.test(status);
+          if (!isFbs && !packedStage) continue;
+          if (isFbs) rep.checked.fbsReturns!++;
           const d = await uzumGet<any>(env, a.id, `/seller/shop/${s.id}/return/${x.id}`).catch(() => null);
-          for (const it of d?.returnItems ?? []) back.set(String(it.skuTitle ?? ""), (back.get(String(it.skuTitle ?? "")) ?? 0) + Number(it.amount ?? 0));
+          for (const it of d?.returnItems ?? []) {
+            const sku = String(it.skuTitle ?? "");
+            const need = Number(it.amount ?? 0), packed = it.packedAmount == null ? need : Number(it.packedAmount);
+            if (isFbs) back.set(sku, (back.get(sku) ?? 0) + need); // yig'ilmagani alohida — packShort
+            const t0 = Number(x.assembledDate ?? x.dateCreated ?? 0);
+            if (packedStage && packed < need && inMonths(t0 || null, months)) {
+              rep.packShort!.push({
+                shop: s.name, shopId: s.id, id: String(x.id), type: String(x.type ?? ""), status, sku,
+                title: String(it.productTitle ?? ""), need, packed, price: Number(it.purchasePrice ?? 0) || info.get(sku)?.price || 0,
+                date: t0 ? day(t0) : "",
+              });
+            }
+          }
         }
         const now = Date.now();
+        // Yo'lda / punktda qotib qolgan FBS buyurtmalar
+        for (const st of ["ACCEPTED_AT_DP", "DELIVERING", "DELIVERED", "DELIVERED_TO_CUSTOMER_DELIVERY_POINT"]) {
+          const pickup = st === "DELIVERED_TO_CUSTOMER_DELIVERY_POINT";
+          for (const o of await pages<any>(v2(st), 10).catch(() => [] as any[])) {
+            const base = Number(pickup ? o.deliveredToDeliveryPointDate : o.acceptedDate ?? o.deliveringDate ?? o.dateCreated) || 0;
+            if (!base) continue;
+            const days = Math.floor((now - base) / 864e5);
+            if (days < (pickup ? STUCK_PICKUP_DAYS : STUCK_TRANSIT_DAYS)) continue;
+            const items = (o.orderItems ?? []) as any[];
+            rep.stuck!.push({
+              shop: s.name, shopId: s.id, order: String(o.publicId ?? o.id), status: ST_UZ[st] ?? st, days,
+              sum: Number(o.price ?? items.reduce((t: number, i: any) => t + Number(i.price ?? 0) * Number(i.amount ?? 1), 0)),
+              items: items.map((i) => `${i.skuTitle ?? ""} ×${i.amount ?? 1}`).join(", ").slice(0, 160),
+            });
+          }
+        }
+        progress(5, s.name);
         for (const [sku, list] of ev) {
           list.sort((x, y) => x.t - y.t);
           let left = back.get(sku) ?? 0;
@@ -412,6 +480,8 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
   rep.fbsBack = uniq(rep.fbsBack, (x) => `${x.shopId}:${x.sku}`).sort((x, y) => y.qty * y.price - x.qty * x.price);
+  rep.packShort = uniq(rep.packShort, (x) => `${x.shopId}:${x.id}:${x.sku}`);
+  rep.stuck = uniq(rep.stuck, (x) => `${x.shopId}:${x.order}`).sort((x, y) => y.days - x.days);
   return rep;
 }
 
@@ -479,6 +549,14 @@ export function renderLost(r: Report): LScreen {
     const bq = back.reduce((t, x) => t + x.qty, 0), bs = back.reduce((t, x) => t + x.qty * x.price, 0);
     L.push("", `🔁 <b>FBS: xaridor qaytargan, sizga kelmagan</b> (${FBS_BACK_DAYS}+ kun): ${bq} dona · ≈ ${money(bs)}`);
     for (const x of back.slice(0, 8)) L.push(`• ${escapeHtml(cut(x.sku, 40))} — ${x.qty} dona · ${x.days} kun · ${escapeHtml(x.shop)}`);
+  }
+  if (r.packShort?.length) {
+    L.push("", `📭 <b>Qaytarish nakladnoyida yig'ilmagan</b> (Uzum topa olmagan): ${r.packShort.reduce((t, x) => t + x.need - x.packed, 0)} dona`);
+    for (const x of r.packShort.slice(0, 6)) L.push(`• № ${x.id} · ${escapeHtml(cut(x.sku, 36))} — ${x.need} kerak, ${x.packed} yig'ildi`);
+  }
+  if (r.stuck?.length) {
+    L.push("", `⏳ <b>Yo'lda qotib qolgan FBS buyurtmalar</b>: ${r.stuck.length} ta`);
+    for (const x of r.stuck.slice(0, 6)) L.push(`• ${escapeHtml(x.order)} — ${x.status}, ${x.days} kun · ${escapeHtml(x.shop)}`);
   }
   L.push("", `<i>🔍 Tekshirildi: ${c.shops} do'kon · ${c.skus} SKU · ${c.invoices} FBO ta'minlash · ${c.fbsInvoices} FBS ta'minlash · ${c.returns} qaytarish</i>`);
   if (r.errs.length) L.push("⚠️ " + r.errs.slice(0, 3).map(escapeHtml).join("\n⚠️ "));
@@ -794,4 +872,67 @@ export async function lostDetail(env: Env, accId: string, shopId: number, invId:
             ],
     },
   };
+}
+
+
+/* ---------- ⏰ Haftalik avtomatik tekshiruv ---------- */
+
+/** Topilmalarning kalitlari (ilovadagi «Kerak emas» kalitlari bilan bir xil) — yangi topilmani aniqlash uchun */
+function findingKeys(r: Report): Map<string, number> {
+  const m = new Map<string, number>();
+  const lostRe = /Недостач|shortage|missing|yetishma|kamomad/i;
+  for (const x of r.missing) m.set(`miss:${x.shop}:${x.barcode ?? x.sku}`, x.qty * x.price);
+  for (const x of r.fbo) if (!x.problems.length || x.problems.some((p) => lostRe.test(p))) m.set(`fbo:${x.shopId}:${x.invId}:${x.skuId ?? x.sku}`, (x.sent - x.got) * x.price);
+  for (const x of r.fbs) m.set(`fbs:${x.invoice}`, Math.max(0, x.sum));
+  for (const x of r.fbsBack ?? []) m.set(`fbr:${x.shopId}:${x.sku}`, x.qty * x.price);
+  for (const x of r.packShort ?? []) m.set(`pck:${x.shopId}:${x.id}:${x.sku}`, (x.need - x.packed) * x.price);
+  for (const x of r.stuck ?? []) m.set(`stk:${x.shopId}:${x.order}`, x.sum);
+  return m;
+}
+
+/** Bitta egasi uchun: qidiradi, natijani saqlaydi, yangi topilma bo'lsa Telegram'ga xabar beradi */
+async function autoOne(env: Env, chat: number, store: KVNamespace, scope?: LostScope) {
+  if (await store.get("lost:job")) return;
+  await store.put("lost:job", "1", { expirationTtl: 1800 });
+  try {
+    const months = lastMonths(3);
+    const rep = await scan(env, months, () => {}, scope);
+    await store.put(keyOf(months), JSON.stringify(rep), { expirationTtl: 86400 * 8 });
+    const hidden = new Set<string>(JSON.parse((await store.get("lost:hidden")) ?? "[]"));
+    const keys = findingKeys(rep);
+    const seen = new Set<string>(JSON.parse((await store.get("lost:autoSeen")) ?? "[]"));
+    const fresh = [...keys.entries()].filter(([k]) => !hidden.has(k) && !seen.has(k));
+    await store.put("lost:autoSeen", JSON.stringify([...new Set([...seen, ...keys.keys()])].slice(-3000)));
+    if (!fresh.length) return;
+    const sum = fresh.reduce((t, [, v]) => t + v, 0);
+    const url = await env.STATE.get("app:url");
+    await sendText(
+      env,
+      chat,
+      `🔎 <b>Haftalik tekshiruv: yo'qolgan tovarlar</b>\n\nYangi topildi: <b>${fresh.length} ta yozuv</b>${sum > 0 ? ` · ≈ <b>${money(sum)}</b>` : ""}.\nIlovada «Yo'qolgan tovarlar» bo'limida ko'rib, Uzum'dan kompensatsiya so'rang.`,
+      url ? { reply_markup: { inline_keyboard: [[{ text: "📱 Ko'rish", web_app: { url } }]] } } : {},
+    ).catch(() => {});
+  } finally {
+    await store.delete("lost:job");
+  }
+}
+
+/** Dushanba 10:00 (Toshkent) — haftada bir marta, egasi va faol mijozlar uchun navbat bilan (fonda) */
+export async function weeklyLost(env: Env): Promise<void> {
+  const t = new Date(Date.now() + 5 * 3600e3);
+  if (t.getUTCDay() !== 1 || t.getUTCHours() < 10) return;
+  const wk = t.toISOString().slice(0, 10);
+  if ((await env.STATE.get("lost:weekly")) === wk) return;
+  await env.STATE.put("lost:weekly", wk, { expirationTtl: 14 * 86400 });
+  (async () => {
+    const owner = await getOwner(env);
+    if (owner) await autoOne(env, owner, env.STATE).catch((e) => console.log("lost weekly owner:", (e as Error).message));
+    const svc = await svcAccId(env);
+    if (!svc) return;
+    for (const c of await CL.listClientsAll(env)) {
+      if (!CL.subActive(c) || !c.shops.length || c.uid === owner) continue;
+      const store = CL.prefixedKV(env.STATE, `t:${c.uid}:`);
+      await autoOne(env, c.uid, store, [{ acc: { id: svc, label: c.name }, shops: c.shops.map((x) => ({ id: x.id, name: x.name })) }]).catch((e) => console.log("lost weekly", c.uid, (e as Error).message));
+    }
+  })();
 }

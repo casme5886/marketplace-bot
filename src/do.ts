@@ -13,6 +13,7 @@ import { checkStock, checkUzumNewFbs } from "./uzumalerts";
 import { checkReminders } from "./reminders";
 import { pollClients, subReminders } from "./clients";
 import { uzumEnabled } from "./uzum";
+import { weeklyLost } from "./lost";
 import { handleWeb, isWebPath, setMiniAppUrl } from "./webapp";
 
 /** KVNamespace bilan bir xil interfeys — SQLite ustida */
@@ -151,6 +152,8 @@ export class BotDO {
           await this.kv.put("stock:last", String(Date.now()));
           await checkStock(env).catch(log("qoldiq xato:"));
         }
+        // Dushanba 10:00 — yo'qolgan tovarlarni haftalik avtomatik tekshirish (fonda)
+        if (on) await weeklyLost(env).catch(log("lost weekly:"));
         // 09:00 (Toshkent) — kunlik hisobot
         const t = new Date(Date.now() + 5 * 3600e3);
         const day = t.toISOString().slice(0, 10);
