@@ -1134,7 +1134,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     ["address", "Manzil", "YATT — ro'yxatdan o'tgan manzil, MChJ — yuridik manzil (guvohnomada yozilgan)"],
     ["oked", "IFUT (ОКЭД)", "MChJ guvohnomasidan yoki my.soliq.uz dan", "mchj"],
     ["cert", "Guvohnoma raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Rekvizitlar» → Ro'yxatdan o'tish guvohnomasi raqami", "yatt"],
-    ["offerNo", "Shartnoma (oferta) raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Raqam (masalan 020966H)"],
+    ["offerNo", "Shartnoma (oferta) raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Raqam (masalan 123456H)"],
     ["offerDate", "Shartnoma sanasi", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Tuzish sanasi. Kalendardan tanlang"]
   ];
   function vClaim() {
@@ -1152,7 +1152,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var kind = c.kind || f.kind || "yatt";
       h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-clk="yatt" class="' + (kind === "yatt" ? "on" : "") + '">YATT</button><button type="button" data-clk="mchj" class="' + (kind === "mchj" ? "on" : "") + '">MChJ</button></div>';
       h += SF.filter(function (x) { return !x[3] || x[3] === kind; }).map(function (x) {
-        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : x[0] === "offerDate" ? dmyToIso(f.offerDate) : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' type="date" max="' + new Date().toISOString().slice(0, 10) + '" style="min-height:46px"' : x[0] === "offerNo" ? ' placeholder="020966H"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
+        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : x[0] === "offerDate" ? dmyToIso(f.offerDate) : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' type="date" max="' + new Date().toISOString().slice(0, 10) + '" style="min-height:46px"' : x[0] === "offerNo" ? ' placeholder="123456H"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
       }).join("");
       h += '<button type="button" class="btn dark" data-cls="1">Saqlash</button>';
     }
