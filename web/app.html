@@ -984,6 +984,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
             '<div class="row" style="justify-content:space-between;gap:8px"><b>' + money(c.total) + "</b>" +
             (c.status === "sent" ? '<span class="row" style="gap:6px"><button type="button" class="btn sm" data-cst="' + c.id + '|paid">✅ To\'landi</button><button type="button" class="btn sm" data-cst="' + c.id + '|rejected">✖ Rad etildi</button></span>'
               : '<button type="button" class="lnk" data-cst="' + c.id + '|sent">Holatni qaytarish</button>') + "</div>" +
+            '<button type="button" class="btn dark" data-cvopen="' + c.id + '" style="min-height:42px">Arizani ochish — tekshiruv va hujjatlar</button>' +
             '<button type="button" class="lnk" data-cdel="' + c.id + '" style="align-self:flex-start;color:var(--mute)">Arizani bekor qilish — tovarlar ro\'yxatga qaytadi</button></div>';
         }).join(""));
     }
@@ -1094,6 +1095,89 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (dd.al) { st.lang = dd.al; ov2.querySelector(".sheet").innerHTML = body(); return; }
       if (dd.acopy) { try { navigator.clipboard.writeText(appealText(kind, st.lang)).then(function () { toast("Nusxalandi"); }); } catch (e) { toast("Nusxalab bo'lmadi"); } }
     });
+  }
+  /** Oxirgi qidiruv natijasidagi barcha topilmalar kalitlari (yashirilganlar ham) */
+  function reportKeys(r) {
+    var k = {};
+    if (!r) return k;
+    (r.fbo || []).forEach(function (x) { k[lkFbo(x)] = 1; });
+    (r.missing || []).forEach(function (x) { k[lkStock("miss", x)] = 1; });
+    (r.defected || []).forEach(function (x) { k[lkStock("def", x)] = 1; });
+    (r.fbsBack || []).forEach(function (x) { k[lkBack(x)] = 1; });
+    (r.packShort || []).forEach(function (x) { k[lkPack(x)] = 1; });
+    return k;
+  }
+  S.cv = null;
+  function vClaimView() {
+    var h = '<button type="button" class="chip" data-go="lost" style="align-self:flex-start">← Yo\'qolgan tovarlar</button>';
+    var c = ((S.lost && S.lost.claims) || []).filter(function (x) { return x.id === S.cv; })[0];
+    if (!c) return h + '<div class="empty">Ariza topilmadi</div>';
+    var STL = { sent: ["⏳ Javob kutilmoqda", "tamb"], paid: ["✅ To'landi", "tok"], rejected: ["✖ Rad etildi", "tred"] }, stl = STL[c.status] || STL.sent;
+    var r = S.lost && S.lost.report, fresh = r && r.t > c.t, keys = reportKeys(r), cvb = S.cvBusy;
+    var solved = 0, open = 0;
+    c.items.forEach(function (i) { if (!i.key) return; if (keys[i.key]) open++; else solved++; });
+    h += header("Ariza · " + fmtD(c.t), (c.section || "Kompensatsiya arizasi") + " · " + c.items.length + " ta tovar");
+    h += '<div class="card col" style="gap:10px"><div class="row" style="justify-content:space-between;gap:8px"><b style="font-size:22px">' + money(c.total) + '</b><span class="clst ' + stl[1] + '">' + stl[0] + "</span></div>" +
+      (c.status === "sent" ? '<div class="row" style="gap:8px"><button type="button" class="btn" data-cst="' + c.id + '|paid" style="flex:1">✅ To\'landi</button><button type="button" class="btn" data-cst="' + c.id + '|rejected" style="flex:1">✖ Rad etildi</button></div>'
+        : '<button type="button" class="lnk" data-cst="' + c.id + '|sent" style="align-self:flex-start">Holatni «Kutilmoqda»ga qaytarish</button>') + "</div>";
+    // Qayta tekshiruv
+    h += '<div class="card col" style="gap:10px"><b style="font-size:16px">🔄 Qayta tekshiruv</b>' +
+      '<small class="muted">Bot Uzum hisobotlarini yangidan tekshiradi: arizadagi tovar hamon yo\'qolganlar ro\'yxatidami yoki topilib, qaytarilganmi.</small>' +
+      (cvb ? '<div class="row" style="gap:10px"><div class="spin"></div><span class="grow"><b>Tekshirilmoqda…</b><small>1–3 daqiqa</small></span></div>'
+        : '<button type="button" class="btn dark" data-cvchk="1" style="min-height:46px">🔄 Shu ariza bo\'yicha qayta tekshirish</button>') +
+      (fresh ? '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="clst tok">✅ Hal bo\'lgan: ' + solved + '</span><span class="clst ' + (open ? "tred" : "tok") + '">⏳ Hali hal bo\'lmagan: ' + open + '</span><small class="muted" style="align-self:center">' + fmtAgo(r.t) + " tekshirildi</small></div>"
+        : '<small class="muted">Ariza yuborilgandan keyin hali tekshirilmagan.</small>') + "</div>";
+    // Tovarlar
+    h += '<div class="grp">' + c.items.map(function (i) {
+      var st = !fresh || !i.key ? "" : keys[i.key] ? '<span class="clst tred">⏳ hal bo\'lmagan</span>' : '<span class="clst tok">✅ topildi / hal bo\'ldi</span>';
+      return '<div class="frow" style="align-items:flex-start"><span class="grow"><b>' + esc(i.name) + "</b><small>" + esc(i.barcode || "shtrix-kodsiz") + " · " + i.qty + " × " + money(i.unit) + "</small>" + (st ? '<span style="display:block;margin-top:6px">' + st + "</span>" : "") + '</span><span class="due">' + money(i.qty * i.unit) + "</span></div>";
+    }).join("") + "</div>";
+    if (fresh && solved) h += '<small class="muted">«Topildi / hal bo\'ldi» — tovar endi yo\'qolganlar ro\'yxatida yo\'q (sizga qaytarilgan, omborda topilgan yoki Uzum tuzatgan). Kompensatsiya to\'langanini Mablag\'lar bo\'limida tekshiring.</small>';
+    // Hujjatlar
+    h += '<div class="card col" style="gap:10px"><b style="font-size:16px">📄 Hujjatlar</b><small class="muted">Shu ariza tovarlari bilan qayta tayyorlanadi (rekvizitlar — hozirgi saqlanganlari).</small>' +
+      '<div class="docr"><span class="ic">' + ic("book") + '</span><span class="grow"><b>Da\'vo arizasi (Претензия)</b><small>Word (.docx)</small></span></div>' +
+      '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cvd="claim" style="flex:1"' + (cvb ? " disabled" : "") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cvd="claim" data-tg="1" style="flex:1"' + (cvb ? " disabled" : "") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
+      '<div class="docr"><span class="ic amb">' + ic("book") + '</span><span class="grow"><b>Qo\'shimcha shartnoma (Доп. соглашение)</b><small>Word (.docx)</small></span></div>' +
+      '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cvd="agree" style="flex:1"' + (cvb ? " disabled" : "") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cvd="agree" data-tg="1" style="flex:1"' + (cvb ? " disabled" : "") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
+      '<button type="button" class="btn" data-scanpdf="1" style="min-height:44px">📷 Imzolangan nusxani PDF qilish</button></div>';
+    return h;
+  }
+  function cvClick(d, b) {
+    if (d.cvopen) { S.cv = d.cvopen; go("claimv"); return true; }
+    if (S.tab !== "claimv") return false;
+    var c = ((S.lost && S.lost.claims) || []).filter(function (x) { return x.id === S.cv; })[0];
+    if (d.scanpdf) { scanPdfSheet(); return true; }
+    if (d.cvd && c) {
+      var t0 = b.textContent; b.textContent = "Tayyorlanmoqda…"; b.disabled = true;
+      api("lost/claim", { which: d.cvd, tg: !!d.tg, items: c.items.map(function (i) { return { name: i.name, barcode: i.barcode, reason: i.reason, unit: i.unit, qty: i.qty }; }) }).then(function (j) {
+        b.textContent = t0; b.disabled = false;
+        if (d.tg) { toast(j.sent ? "✅ Fayl bot chatiga yuborildi" : "Yuborib bo'lmadi — yuklab oling"); if (j.sent) return; }
+        var url = location.origin + j.url;
+        try { if (TG && TG.openLink) TG.openLink(url); else window.open(url, "_blank"); } catch (x) { location.href = url; }
+      }).catch(function (e) { b.textContent = t0; b.disabled = false; toast(e.message); });
+      return true;
+    }
+    if (d.cvchk && c) {
+      // Arizadagi sana oyidan bugungacha bo'lgan oylar tekshiriladi
+      var all = (S.lost.months || []).map(function (m) { return m.ym; });
+      var from = new Date(c.t - 92 * 864e5), fy = from.getFullYear() * 100 + from.getMonth() + 1;
+      var months = all.filter(function (ym) { return Number(ym) >= fy; });
+      if (!months.length) months = all.slice(0, 3);
+      S.cvBusy = 1; render();
+      api("lost/run", { months: months }).then(function () {
+        S.lostSel = months.slice();
+        var poll = function () {
+          api("lost?m=" + months.join(",")).then(function (j) {
+            S.lost = j;
+            if (j.prog && !j.prog.err) return setTimeout(poll, 3000);
+            S.cvBusy = 0; if (j.prog && j.prog.err) toast("Xato: " + j.prog.err); else toast("Tekshiruv tugadi"); render();
+          }).catch(function (e) { S.cvBusy = 0; toast(e.message); render(); });
+        };
+        setTimeout(poll, 3000);
+      }).catch(function (e) { S.cvBusy = 0; toast(e.message); render(); });
+      return true;
+    }
+    return false;
   }
   function claimedKeys() {
     var out = [];
@@ -1557,7 +1641,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
-    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, claim: vClaim, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, claim: vClaim, claimv: vClaimView, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     [].forEach.call(M.querySelectorAll(".hscroll[data-hs]"), function (sc) { HSL[sc.getAttribute("data-hs")] = sc.scrollLeft; });
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
     // Gorizontal qatorlar o'z joyida qoladi; tanlangani ko'rinmay qolgan bo'lsagina suriladi
@@ -2872,6 +2956,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.nkind) { S.nw.kind = d.nkind; S.nw.inv = null; if (S.nw.shop) pickShop(S.nw.shop); else render(); return; }
     if (d.kind2) { S.kind = "fbs"; F.step = "orders"; return go("new"); }
     if (fbsClick(d, b)) return;
+    if (cvClick(d, b)) return;
     if (claimClick(d, b)) return;
     if (lostClick(d, b)) return;
     if (matchClick(d, b)) return;
