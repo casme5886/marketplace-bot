@@ -991,7 +991,31 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sel = months.length ? months : all.slice(0, 3);
         const prog = await lostProgress(env, lc.store);
         const hidden: string[] = JSON.parse((await lc.store.get("lost:hidden")) ?? "[]");
-        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel, lc.store), hidden });
+        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel, lc.store), hidden, claims: JSON.parse((await lc.store.get("lost:claims")) ?? "[]") });
+      }
+      // 📨 Yuborilgan kompensatsiya arizalari: qo'shish / holatini o'zgartirish / bekor qilish
+      case "/api/lost/claims": {
+        const lc = await lostCtx(env, v);
+        if ("err" in lc) return fail(lc.err, 403);
+        let list: any[] = JSON.parse((await lc.store.get("lost:claims")) ?? "[]");
+        if (body.act === "add" && body.claim) {
+          const c = body.claim;
+          const items = (Array.isArray(c.items) ? c.items : []).slice(0, 300).map((i: any) => ({
+            key: String(i.key ?? "").slice(0, 200), name: String(i.name ?? "").slice(0, 200), barcode: String(i.barcode ?? "").slice(0, 40),
+            qty: Math.max(0, Math.round(Number(i.qty) || 0)), unit: Math.max(0, Math.round(Number(i.unit) || 0)), src: String(i.src ?? "").slice(0, 80), reason: i.reason === "damage" ? "damage" : "loss",
+          }));
+          if (!items.length) return fail("Tovar yo'q");
+          const id = Date.now().toString(36);
+          list.unshift({ id, t: Date.now(), status: "sent", section: String(c.section ?? "").slice(0, 80), items, total: items.reduce((t: number, i: any) => t + i.qty * i.unit, 0) });
+        } else if (body.act === "status") {
+          const st = ["sent", "paid", "rejected"].includes(String(body.status)) ? String(body.status) : "sent";
+          list = list.map((c) => (c.id === body.id ? { ...c, status: st, st: Date.now() } : c));
+        } else if (body.act === "del") {
+          list = list.filter((c) => c.id !== body.id);
+        }
+        list = list.slice(0, 200);
+        await lc.store.put("lost:claims", JSON.stringify(list));
+        return json({ ok: true, claims: list });
       }
       case "/api/lost/hide": {
         const lc = await lostCtx(env, v);

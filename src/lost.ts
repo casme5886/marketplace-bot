@@ -1026,6 +1026,7 @@ async function autoOne(env: Env, chat: number, store: KVNamespace, scope?: LostS
     const rep = await scan(env, months, () => {}, scope);
     await store.put(keyOf(months), JSON.stringify(rep), { expirationTtl: 86400 * 8 });
     const hidden = new Set<string>(JSON.parse((await store.get("lost:hidden")) ?? "[]"));
+    for (const c of JSON.parse((await store.get("lost:claims")) ?? "[]") as any[]) for (const i of c.items ?? []) if (i.key) hidden.add(String(i.key)); // arizasi yuborilganlar
     const keys = findingKeys(rep);
     const seen = new Set<string>(JSON.parse((await store.get("lost:autoSeen")) ?? "[]"));
     const fresh = [...keys.entries()].filter(([k]) => !hidden.has(k) && !seen.has(k));

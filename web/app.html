@@ -192,6 +192,8 @@ html[data-theme=dark] .fli i{background:var(--soft)}
 .lsech small{display:block;font-size:12.5px;color:var(--mute);margin-top:1px}
 .lsech .chev{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--mute)}
 .lsec.col{background:var(--card);border-radius:18px;padding:10px 12px;box-shadow:var(--sh)}
+.clst{flex:none;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
+.clst.tamb{background:var(--amb-soft);color:var(--amb)}.clst.tok{background:#E3F5EA;color:#16803C}.clst.tred{background:var(--red-soft);color:var(--red)}
 /* ---- Merko uslubi ---- */
 main{zoom:var(--z)}
 .card,.tile,.link{border-color:transparent;box-shadow:var(--sh);border-radius:20px}
@@ -924,8 +926,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         }).join("") + '<small class="muted">Hozircha Uzum Market bo\'yicha. Ozon va Wildberries keyinroq qo\'shiladi.</small></div>';
     }
     var HID = d.hidden || [], hid = function (k) { return HID.indexOf(k) >= 0; };
-    var nHid = 0;
-    var keep = function (arr, kf) { return arr.filter(function (x) { var h0 = hid(kf(x)); if (h0) nHid++; return !h0; }); };
+    var nHid = 0, CLK = claimedKeys();
+    var keep = function (arr, kf) { return arr.filter(function (x) { var k = kf(x); if (CLK.indexOf(k) >= 0) return false; var h0 = hid(k); if (h0) nHid++; return !h0; }); };
     r = Object.assign({}, r, {
       fbo: keep(r.fbo, lkFbo), fbs: keep(r.fbs, lkFbs), missing: keep(r.missing, function (x) { return lkStock("miss", x); }),
       defected: keep(r.defected, function (x) { return lkStock("def", x); }), returns: keep(r.returns, lkRet), fbsBack: keep(r.fbsBack || [], lkBack),
@@ -963,6 +965,22 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       return '<div class="col lsec' + (col ? " col" : "") + '" id="' + id + '" style="gap:8px;scroll-margin-top:12px"><button type="button" class="lsech" data-lsec="' + id + '" aria-expanded="' + !col + '"><span style="font-size:20px">' + icon + '</span><span class="grow"><b style="font-size:16px">' + title + "</b><small>" + sub + '</small></span><i class="chev">' + (col ? "▸" : "▾") + "</i></button>" + (col ? "" : body + docBtn(id)) + "</div>";
     };
     S.lostView = r;
+    var CLS = (d.claims || []);
+    if (CLS.length) {
+      var STL = { sent: ["⏳ Kutilmoqda", "tamb"], paid: ["✅ To'landi", "tok"], rejected: ["✖ Rad etildi", "tred"] };
+      var pend = CLS.filter(function (c) { return c.status === "sent"; });
+      h += sec("l-sent", "📨", "Yuborilgan arizalar", CLS.length + " ta ariza" + (pend.length ? " · " + pend.length + " tasi javob kutmoqda · " + money(sum(pend, function (c) { return c.total; })) : " · hammasiga javob kelgan"),
+        CLS.map(function (c) {
+          var stl = STL[c.status] || STL.sent;
+          return '<div class="card col" style="gap:8px"><div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><span class="grow"><b>' + esc(fmtD(c.t)) + " · " + c.items.length + " ta tovar</b><small>" + esc(c.section || "Kompensatsiya arizasi") + '</small></span><span class="clst ' + stl[1] + '">' + stl[0] + "</span></div>" +
+            '<div class="col" style="gap:3px">' + c.items.slice(0, 6).map(function (i) { return '<div class="row" style="gap:8px;font-size:13px"><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(i.name) + '</span><span class="muted">' + i.qty + " × " + money(i.unit) + "</span></div>"; }).join("") +
+            (c.items.length > 6 ? '<small class="muted">… yana ' + (c.items.length - 6) + " ta</small>" : "") + "</div>" +
+            '<div class="row" style="justify-content:space-between;gap:8px"><b>' + money(c.total) + "</b>" +
+            (c.status === "sent" ? '<span class="row" style="gap:6px"><button type="button" class="btn sm" data-cst="' + c.id + '|paid">✅ To\'landi</button><button type="button" class="btn sm" data-cst="' + c.id + '|rejected">✖ Rad etildi</button></span>'
+              : '<button type="button" class="lnk" data-cst="' + c.id + '|sent">Holatni qaytarish</button>') + "</div>" +
+            '<button type="button" class="lnk" data-cdel="' + c.id + '" style="align-self:flex-start;color:var(--mute)">Arizani bekor qilish — tovarlar ro\'yxatga qaytadi</button></div>';
+        }).join(""));
+    }
     var row = function (a, b, c, d2, tone, key) { return '<div class="frow" style="align-items:flex-start"><span class="grow"><b>' + a + "</b><small>" + b + "</small>" + (key ? '<span style="display:block;margin-top:6px">' + hideBtn([key]) + "</span>" : "") + '</span><span style="text-align:right;flex:none"><b class="' + (tone || "") + '">' + c + '</b><small style="display:block;color:var(--mute);font-size:12px">' + d2 + "</small></span></div>"; };
     if (r.missing.length) h += sec("l-miss", "🏭", "Uzum omborida yo'qolgan", "Uzum o'zi belgilagan — kompensatsiya qilinishi kerak · " + money(missS),
       '<div class="grp">' + r.missing.map(function (x) { return row(esc(x.sku), esc(x.shop) + " · " + esc(x.title), x.qty + " dona", money(x.qty * x.price), "tred", lkStock("miss", x)); }).join("") + "</div>" +
@@ -1071,9 +1089,26 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (dd.acopy) { try { navigator.clipboard.writeText(appealText(kind, st.lang)).then(function () { toast("Nusxalandi"); }); } catch (e) { toast("Nusxalab bo'lmadi"); } }
     });
   }
+  function claimedKeys() {
+    var out = [];
+    ((S.lost && S.lost.claims) || []).forEach(function (c) { (c.items || []).forEach(function (i) { if (i.key) out.push(i.key); }); });
+    return out;
+  }
   var LCOL = {};
   try { LCOL = JSON.parse(localStorage.getItem("mh_lostcol") || "{}") || {}; } catch (e) { LCOL = {}; }
   function lostClick(d, b) {
+    if (d.cst) {
+      var pp = d.cst.split("|");
+      api("lost/claims", { act: "status", id: pp[0], status: pp[1] }).then(function (j) { S.lost.claims = j.claims; toast(pp[1] === "paid" ? "To'langan deb belgilandi" : pp[1] === "rejected" ? "Rad etilgan deb belgilandi" : "Holat qaytarildi"); render(); }).catch(function (e) { toast(e.message); });
+      return true;
+    }
+    if (d.cdel) {
+      confirmBox("Ariza ro'yxatdan o'chiriladi va undagi tovarlar yana yo'qolganlar ro'yxatiga qaytadi.", { title: "Arizani bekor qilasizmi?", icon: "📨", ok: "Ha, bekor qilish", cancel: "Yo'q", danger: true }).then(function (ok) {
+        if (!ok) return;
+        api("lost/claims", { act: "del", id: d.cdel }).then(function (j) { S.lost.claims = j.claims; toast("Ariza bekor qilindi"); render(); }).catch(function (e) { toast(e.message); });
+      });
+      return true;
+    }
     if (d.lsec) {
       LCOL[d.lsec] = !LCOL[d.lsec];
       try { localStorage.setItem("mh_lostcol", JSON.stringify(LCOL)); } catch (e) {}
@@ -1113,7 +1148,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   var CL_SRC = { miss: "Omborda yo'qolgan", fbo: "FBO qabulida farq", back: "FBS: xaridor qaytargan, sizga kelmagan", pack: "Qaytarishda yig'ilmagan", def: "Omborda nuqsonli" };
   function claimOpen(only) {
     var r = S.lost && S.lost.report;
-    var HID = (S.lost && S.lost.hidden) || [];
+    var HID = ((S.lost && S.lost.hidden) || []).concat(claimedKeys());
     if (r) r = Object.assign({}, r, {
       fbo: r.fbo.filter(function (x) { return HID.indexOf(lkFbo(x)) < 0; }),
       missing: r.missing.filter(function (x) { return HID.indexOf(lkStock("miss", x)) < 0; }),
@@ -1124,11 +1159,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var items = [];
     var lostRe = /Недостач|shortage|missing|yetishma|kamomad/i;
     if (r) {
-      r.missing.forEach(function (x) { items.push({ k: "miss", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Uzum omborida yo'qolgan" }); });
-      r.fbo.forEach(function (x) { if (!x.problems.length || x.problems.some(function (p) { return lostRe.test(p); })) items.push({ k: "fbo", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.sent - x.got, sell: x.sell || 0, comm: x.comm, price: x.price, src: "FBO № " + x.invoice }); });
-      r.packShort.forEach(function (x) { items.push({ k: "pack", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: "", reason: "loss", qty: x.need - x.packed, sell: x.price || 0, comm: undefined, price: x.price, src: "Qaytarishda yig'ilmagan" }); });
-      r.fbsBack.forEach(function (x) { items.push({ k: "back", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.price || 0, comm: undefined, price: x.price, src: "FBS qaytgan, sizga kelmagan" }); });
-      r.defected.forEach(function (x) { items.push({ k: "def", on: false, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "damage", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Omborda nuqsonli" }); });
+      r.missing.forEach(function (x) { items.push({ key: lkStock("miss", x), k: "miss", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Uzum omborida yo'qolgan" }); });
+      r.fbo.forEach(function (x) { if (!x.problems.length || x.problems.some(function (p) { return lostRe.test(p); })) items.push({ key: lkFbo(x), k: "fbo", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.sent - x.got, sell: x.sell || 0, comm: x.comm, price: x.price, src: "FBO № " + x.invoice }); });
+      r.packShort.forEach(function (x) { items.push({ key: lkPack(x), k: "pack", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: "", reason: "loss", qty: x.need - x.packed, sell: x.price || 0, comm: undefined, price: x.price, src: "Qaytarishda yig'ilmagan" }); });
+      r.fbsBack.forEach(function (x) { items.push({ key: lkBack(x), k: "back", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.price || 0, comm: undefined, price: x.price, src: "FBS qaytgan, sizga kelmagan" }); });
+      r.defected.forEach(function (x) { items.push({ key: lkStock("def", x), k: "def", on: false, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "damage", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Omborda nuqsonli" }); });
     }
     if (only) items = items.filter(function (it) { return it.k === only; }).map(function (it) { it.on = true; return it; });
     S.cl = { items: items, comm: 20, seller: null, edit: false, busy: "", only: only ? CL_SRC[only] : "" };
@@ -1197,6 +1232,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       '<div class="docr"><span class="ic amb">' + ic("book") + '</span><span class="grow"><b>Qo\'shimcha shartnoma (Доп. соглашение)</b><small>Chop eting → imzolang → skanerlang (PDF)</small></span></div>' +
       '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cld="agree" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cld="agree" data-tg="1" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
       (!ready ? '<small class="muted">Avval rekvizitlarni saqlang.</small>' : "") + "</div>";
+    h += '<div class="card col" style="gap:10px;background:#E3F5EA;box-shadow:none"><div class="row" style="gap:12px"><span style="font-size:26px">📨</span><span class="grow"><b>Arizani Uzum\'ga yubordingizmi?</b><small>Belgilang — bu ' + on.length + ' ta tovar «Yuborilgan arizalar» bo\'limiga o\'tadi va yo\'qolganlar ro\'yxatidan chiqadi. Javob kelganda «To\'landi» yoki «Rad etildi» deb belgilaysiz.</small></span></div><button type="button" class="btn" data-csent="1" style="background:#16A34A;color:#fff;border:0;min-height:48px"' + (on.length && !c.busy ? "" : " disabled") + '>✅ Yubordim — «Yuborilgan»ga o\'tkazish</button></div>';
     // Yo'riqnoma
     h += '<div class="card col" style="gap:8px"><b>Qanday yuboriladi</b><ol class="olist">' +
       "<li>Da'vo arizasini <b>Word faylicha</b> yuboring — qo'lda to'ldirilgan yoki skanerlangani qabul qilinmaydi.</li>" +
@@ -1208,6 +1244,17 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   }
   function claimClick(d, b) {
     var c = S.cl; if (!c) return false;
+    if (d.csent) {
+      var sel = c.items.filter(function (i) { return i.on; });
+      confirmBox(sel.length + " ta tovar uchun ariza Uzum'ga yuborildi deb belgilanadi va ular «Yuborilgan arizalar» bo'limiga o'tadi.", { title: "Ariza yuborildimi?", icon: "📨", ok: "Ha, yubordim", cancel: "Bekor qilish" }).then(function (ok) {
+        if (!ok) return;
+        b.disabled = true;
+        api("lost/claims", { act: "add", claim: { section: c.only || "Barcha bo'limlar", items: sel.map(function (i) { return { key: i.key, name: i.name, barcode: i.barcode, qty: i.qty, unit: i.unit, src: i.src, reason: i.reason }; }) } })
+          .then(function (j) { if (S.lost) S.lost.claims = j.claims; LCOL["l-sent"] = false; toast("✅ «Yuborilgan arizalar»ga o'tkazildi"); go("lost"); setTimeout(function () { var el = document.getElementById("l-sent"); if (el) el.scrollIntoView({ block: "start" }); }, 200); })
+          .catch(function (e) { toast(e.message); b.disabled = false; });
+      });
+      return true;
+    }
     if (d.cle) { c.edit = true; c.form = null; c.kind = c.seller && c.seller.kind; render(); return true; }
     if (d.clk) { clForm(); c.kind = d.clk; render(); return true; }
     if (d.cls) {
