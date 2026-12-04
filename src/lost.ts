@@ -394,14 +394,28 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
     return out;
   };
+  // Uzum bir sotuvchining FBS qaytarishlarini BOSHQA do'koni nakladnoyiga birlashtirib yuborishi mumkin —
+  // shuning uchun voqealar va qaytganlar butun hisob bo'yicha (SKU kodi bo'yicha) solishtiriladi.
+  type Ev = { t: number; n: number; order: string; shop: string; shopId: number };
+  const ev = new Map<string, Ev[]>();
+  const evSeen = new Set<string>();
+  const info = new Map<string, { title: string; barcode: string; price: number }>();
+  const back = new Map<string, number>();
+  const retSeen = new Set<string>();
+  const add = (sku: string, e: Ev) => {
+    if (!sku) return;
+    const k = `${e.order}|${sku}|${e.t}`;
+    if (evSeen.has(k)) return; // ikki profil orqali bir do'kon ko'rinsa — takrorlanmasin
+    evSeen.add(k);
+    const l = ev.get(sku) ?? [];
+    l.push(e);
+    ev.set(sku, l);
+  };
+  const now = Date.now();
   for (const { acc: a, shops } of all) {
     for (const s of shops) {
       progress(4, s.name);
       try {
-        type Ev = { t: number; n: number; order: string };
-        const ev = new Map<string, Ev[]>();
-        const info = new Map<string, { title: string; barcode: string; price: number }>();
-        const add = (sku: string, e: Ev) => { if (!sku) return; const l = ev.get(sku) ?? []; l.push(e); ev.set(sku, l); };
         const note = (it: any) => {
           const sku = String(it?.skuTitle ?? "");
           if (!sku) return;
@@ -416,7 +430,7 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
           const it = o.lastReturnedItem;
           if (!it) continue;
           note(it);
-          add(String(it.skuTitle ?? ""), { t: Number(o.returnDate ?? 0), n: Number(o.returnCount ?? it.amount ?? 1) || 1, order: String(o.publicId ?? o.id) });
+          add(String(it.skuTitle ?? ""), { t: Number(o.returnDate ?? 0), n: Number(o.returnCount ?? it.amount ?? 1) || 1, order: String(o.publicId ?? o.id), shop: s.name, shopId: s.id });
         }
         // Narxlar: qaytgan buyurtmalardagi tovar narxi
         for (const o of await pages<any>(v2("RETURNED"), 10)) for (const it of o.orderItems ?? []) note(it);
@@ -425,15 +439,15 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
           if (!o.acceptedDate) continue;
           for (const it of o.orderItems ?? []) {
             note(it);
-            add(String(it.skuTitle ?? ""), { t: Number(o.dateCancelled ?? o.acceptedDate ?? 0), n: Number(it.amount ?? 1) || 1, order: String(o.publicId ?? o.id) });
+            add(String(it.skuTitle ?? ""), { t: Number(o.dateCancelled ?? o.acceptedDate ?? 0), n: Number(it.amount ?? 1) || 1, order: String(o.publicId ?? o.id), shop: s.name, shopId: s.id });
           }
         }
         // Sotuvchiga qaytarish nakladnoylari: FBS — qaytgan donalar; har qanday turi — yig'ilmay qolganlar
-        const back = new Map<string, number>();
         const rets = await pages<any>((page) => uzumGet<any[]>(env, a.id, `/seller/shop/${s.id}/return?${qs({ page, size: 20 })}`).then((r) => (Array.isArray(r) ? r : [])), 20);
         for (const x of rets) {
           const status = String(x.status ?? "");
-          if (/CANCEL/i.test(status)) continue;
+          if (/CANCEL/i.test(status) || retSeen.has(String(x.id))) continue;
+          retSeen.add(String(x.id));
           const isFbs = String(x.type) === "FBS";
           const packedStage = /ASSEMBLED|COMPLETE|ISSUED|DONE/i.test(status);
           if (!isFbs && !packedStage) continue;
@@ -453,7 +467,6 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
             }
           }
         }
-        const now = Date.now();
         // Yo'lda / punktda qotib qolgan FBS buyurtmalar
         for (const st of ["ACCEPTED_AT_DP", "DELIVERING", "DELIVERED", "DELIVERED_TO_CUSTOMER_DELIVERY_POINT"]) {
           const pickup = st === "DELIVERED_TO_CUSTOMER_DELIVERY_POINT";
@@ -471,40 +484,42 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
           }
         }
         progress(5, s.name);
-        for (const [sku, list] of ev) {
-          list.sort((x, y) => x.t - y.t);
-          let left = back.get(sku) ?? 0;
-          let miss = 0, oldest = 0;
-          const ords: string[] = [];
-          for (const e of list) {
-            const used = Math.min(left, e.n);
-            left -= used;
-            const rest = e.n - used;
-            if (rest <= 0) continue;
-            if (now - e.t < FBS_BACK_DAYS * 864e5) continue; // yangi — hali yo'lda bo'lishi mumkin
-            if (!inMonths(e.t || null, months)) continue;
-            miss += rest;
-            if (!oldest) oldest = e.t;
-            ords.push(e.order);
-          }
-          if (miss <= 0) continue;
-          const inf = info.get(sku);
-          rep.fbsBack.push({
-            shop: s.name,
-            shopId: s.id,
-            sku,
-            title: inf?.title ?? "",
-            barcode: inf?.barcode || undefined,
-            qty: miss,
-            price: inf?.price ?? 0,
-            since: oldest ? day(oldest) : "",
-            days: oldest ? Math.floor((now - oldest) / 864e5) : 0,
-            orders: [...new Set(ords)].slice(0, 20),
-          });
-        }
       } catch (e) {
         rep.errs.push(`FBS qaytgan ${s.name}: ${(e as Error).message.slice(0, 100)}`);
       }
+    }
+  }
+  for (const [sku, list] of ev) {
+    list.sort((x, y) => x.t - y.t);
+    let left = back.get(sku) ?? 0;
+    const missBy = new Map<number, { shop: string; qty: number; oldest: number; ords: string[] }>();
+    for (const e of list) {
+      const used = Math.min(left, e.n);
+      left -= used;
+      const rest = e.n - used;
+      if (rest <= 0) continue;
+      if (now - e.t < FBS_BACK_DAYS * 864e5) continue; // yangi — hali yo'lda bo'lishi mumkin
+      if (!inMonths(e.t || null, months)) continue;
+      const m = missBy.get(e.shopId) ?? { shop: e.shop, qty: 0, oldest: 0, ords: [] };
+      m.qty += rest;
+      if (!m.oldest) m.oldest = e.t;
+      m.ords.push(e.order);
+      missBy.set(e.shopId, m);
+    }
+    const inf = info.get(sku);
+    for (const [shopId, m] of missBy) {
+      rep.fbsBack.push({
+        shop: m.shop,
+        shopId,
+        sku,
+        title: inf?.title ?? "",
+        barcode: inf?.barcode || undefined,
+        qty: m.qty,
+        price: inf?.price ?? 0,
+        since: m.oldest ? day(m.oldest) : "",
+        days: m.oldest ? Math.floor((now - m.oldest) / 864e5) : 0,
+        orders: [...new Set(m.ords)].slice(0, 20),
+      });
     }
   }
   rep.fbsBack = uniq(rep.fbsBack, (x) => `${x.shopId}:${x.sku}`).sort((x, y) => y.qty * y.price - x.qty * x.price);
