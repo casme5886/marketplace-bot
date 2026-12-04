@@ -1135,7 +1135,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     ["oked", "IFUT (ОКЭД)", "MChJ guvohnomasidan yoki my.soliq.uz dan", "mchj"],
     ["cert", "Guvohnoma raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Rekvizitlar» → Ro'yxatdan o'tish guvohnomasi raqami", "yatt"],
     ["offerNo", "Shartnoma (oferta) raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Raqam (masalan 020966H)"],
-    ["offerDate", "Shartnoma sanasi", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Tuzish sanasi (masalan 09/02/2023)"]
+    ["offerDate", "Shartnoma sanasi", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Tuzish sanasi. Kalendardan tanlang"]
   ];
   function vClaim() {
     var c = S.cl;
@@ -1152,7 +1152,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var kind = c.kind || f.kind || "yatt";
       h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-clk="yatt" class="' + (kind === "yatt" ? "on" : "") + '">YATT</button><button type="button" data-clk="mchj" class="' + (kind === "mchj" ? "on" : "") + '">MChJ</button></div>';
       h += SF.filter(function (x) { return !x[3] || x[3] === kind; }).map(function (x) {
-        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="09.02.2023"' : x[0] === "offerNo" ? ' placeholder="020966H"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
+        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : x[0] === "offerDate" ? dmyToIso(f.offerDate) : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' type="date" max="' + new Date().toISOString().slice(0, 10) + '" style="min-height:46px"' : x[0] === "offerNo" ? ' placeholder="020966H"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
       }).join("");
       h += '<button type="button" class="btn dark" data-cls="1">Saqlash</button>';
     }
@@ -1238,9 +1238,14 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       hint.textContent = v.length === 5 ? "Bu MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring" : hint.dataset.orig; hint.style.color = v.length === 5 ? "var(--red)" : "";
     }
   });
+  /** «09.02.2023» → «2023-02-09» (sana tanlagich uchun) */
+  function dmyToIso(d) { var m = String(d || "").match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/); return m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : ""; }
   function clForm() {
     var o = Object.assign({}, S.cl.form || S.cl.seller || {});
-    [].forEach.call(M.querySelectorAll("[data-sf]"), function (el) { o[el.getAttribute("data-sf")] = el.value.trim(); });
+    [].forEach.call(M.querySelectorAll("[data-sf]"), function (el) {
+      var k = el.getAttribute("data-sf"), v = el.value.trim();
+      o[k] = k === "offerDate" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join(".") : v;
+    });
     S.cl.form = o;
     return o;
   }
