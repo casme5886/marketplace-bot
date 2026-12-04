@@ -21,6 +21,7 @@ export async function uzumMoney(env: Env, groups: { acc: string; shops: number[]
     try {
       const r: any = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${shops.join(",")}`);
       raws.push(r);
+      for (const u of ["payout-schedule", "withdrawal-availability", `withdrawals?shopIds=${shops.join(",")}&size=3`]) raws.push(await uzumGet(env, g.acc, `/v1/seller/finance/${u}`).catch((e) => String((e as Error).message).slice(0, 150)));
       const p = r?.payload ?? r;
       const a = num(p?.availableForWithdrawal) ?? num(p?.available) ?? num(p?.forWithdraw) ?? num(p?.balance) ?? num(p?.currentBalance);
       const pr = num(p?.inProcessing) ?? num(p?.processing) ?? num(p?.pending) ?? num(p?.frozen) ?? num(p?.inProgress);
