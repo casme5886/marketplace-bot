@@ -1123,18 +1123,19 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var c = it.comm != null ? it.comm : S.cl.comm;
     return it.sell ? Math.round(it.sell * (1 - c / 100)) : Math.round(it.price || 0);
   }
+  // Qayerdan olinadi: Uzum Seller kabineti → chap menyuda «Shaxsiy ma'lumotlar» sahifasi
   var SF = [
-    ["fio", "F.I.Sh.", "Kabinetda yuridik ro'yxatdan o'tgan shaxs (MChJ — direktor)"],
-    ["org", "MChJ nomi", "Tashkilotning to'liq yuridik nomi", "mchj"],
-    ["inn", "JSHSHIR / STIR", "YATT — JSHSHIR (14 raqam), MChJ — STIR (9 raqam)"],
-    ["account", "Hisob raqam", "soliq.uz'da YATT/MChJ'ga biriktirilgan asosiy hisob raqam"],
-    ["mfo", "MFO", "Bank kodi (5 raqam) — kiritsangiz bank nomi o'zi chiqadi"],
+    ["fio", "F.I.Sh.", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shaxsiy ma'lumotlar»: Familiya, Ism, Otasining ismi (MChJ — direktor)"],
+    ["org", "MChJ nomi", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Rekvizitlar»", "mchj"],
+    ["inn", "JSHSHIR / STIR", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Rekvizitlar» → JShShIR (YATT, 14 raqam) yoki STIR (MChJ, 9 raqam)"],
+    ["account", "Hisob raqam", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Hisob raqamlari» → Hisob raqami (20 raqam)"],
+    ["mfo", "MFO", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Hisob raqamlari» → Bank kodi (MFO). Kiritsangiz bank nomi o'zi chiqadi"],
     ["bank", "Bank", "MFO bo'yicha avtomatik — o'zgartirib bo'lmaydi"],
-    ["address", "Manzil", "YATT — ro'yxatdan o'tgan manzil, MChJ — yuridik manzil"],
-    ["oked", "IFUT (ОКЭД)", "Faqat MChJ uchun", "mchj"],
-    ["cert", "Guvohnoma / ro'yxatdan o'tish ID raqami", "YATT hujjatidan", "yatt"],
-    ["offerNo", "Oferta (vositachilik shartnomasi) raqami", "Uzum Seller kabineti → Profil → Hujjatlar"],
-    ["offerDate", "Oferta sanasi", "kk.oo.yyyy, masalan 15.03.2025"]
+    ["address", "Manzil", "YATT — ro'yxatdan o'tgan manzil, MChJ — yuridik manzil (guvohnomada yozilgan)"],
+    ["oked", "IFUT (ОКЭД)", "MChJ guvohnomasidan yoki my.soliq.uz dan", "mchj"],
+    ["cert", "Guvohnoma raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Rekvizitlar» → Ro'yxatdan o'tish guvohnomasi raqami", "yatt"],
+    ["offerNo", "Shartnoma (oferta) raqami", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Raqam (masalan 020966H)"],
+    ["offerDate", "Shartnoma sanasi", "📍 Uzum Seller → Shaxsiy ma'lumotlar → «Shartnoma» → Tuzish sanasi (masalan 09/02/2023)"]
   ];
   function vClaim() {
     var c = S.cl;
@@ -1151,7 +1152,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var kind = c.kind || f.kind || "yatt";
       h += '<div class="seg" style="grid-template-columns:1fr 1fr"><button type="button" data-clk="yatt" class="' + (kind === "yatt" ? "on" : "") + '">YATT</button><button type="button" data-clk="mchj" class="' + (kind === "mchj" ? "on" : "") + '">MChJ</button></div>';
       h += SF.filter(function (x) { return !x[3] || x[3] === kind; }).map(function (x) {
-        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="15.03.2025"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
+        return '<label class="fld"><span>' + x[1] + '</span><input class="inp" data-sf="' + x[0] + '" value="' + esc(x[0] === "bank" ? (MFO_BANK[f.mfo] || "") : f[x[0]] || "") + '"' + (x[0] === "offerDate" ? ' placeholder="09.02.2023"' : x[0] === "offerNo" ? ' placeholder="020966H"' : "") + (x[0] === "mfo" ? ' inputmode="numeric" maxlength="5" placeholder="01158"' : "") + (x[0] === "bank" ? ' readonly tabindex="-1" placeholder="MFO kiritilgach chiqadi" style="background:var(--soft);color:var(--ink);cursor:default"' : "") + "><small>" + x[2] + "</small></label>";
       }).join("");
       h += '<button type="button" class="btn dark" data-cls="1">Saqlash</button>';
     }
@@ -1195,6 +1196,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.cls) {
       var fm = clForm(); fm.kind = c.kind || (c.seller && c.seller.kind) || "yatt";
       if (!fm.fio || !fm.inn || !fm.account || !fm.mfo) { toast("F.I.Sh., JSHSHIR/STIR, hisob raqam va MFO majburiy"); return true; }
+      if (fm.offerDate) fm.offerDate = fm.offerDate.replace(/[\/\-\s]+/g, ".");
       if (!MFO_BANK[fm.mfo]) { toast("MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring"); return true; }
       fm.bank = MFO_BANK[fm.mfo];
       b.disabled = true;

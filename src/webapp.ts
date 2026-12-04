@@ -1030,7 +1030,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
           const str = (k: string, n = 200) => String(f[k] ?? "").trim().slice(0, n);
           const mfo = str("mfo", 10).replace(/\D/g, "");
           if (!MFO_BANK[mfo]) return fail("MFO Markaziy bank ro'yxatida topilmadi — raqamni tekshiring");
-          const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: MFO_BANK[mfo], mfo, address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12) };
+          const seller: Seller = { kind: f.kind === "mchj" ? "mchj" : "yatt", fio: str("fio"), org: str("org"), inn: str("inn", 20), account: str("account", 30), bank: MFO_BANK[mfo], mfo, address: str("address", 300), oked: str("oked", 10), cert: str("cert", 40), offerNo: str("offerNo", 40), offerDate: str("offerDate", 12).replace(/[\/\-\s]+/g, ".") };
           await lc.store.put("claim:seller", JSON.stringify(seller));
           return json({ ok: true, msg: "Rekvizitlar saqlandi", seller });
         }
