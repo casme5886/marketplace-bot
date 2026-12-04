@@ -977,7 +977,18 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const months = (q.get("m") ?? "").split(",").filter((x) => all.includes(x));
         const sel = months.length ? months : all.slice(0, 3);
         const prog = await lostProgress(env);
-        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel) });
+        const hidden: string[] = JSON.parse((await env.STATE.get("lost:hidden")) ?? "[]");
+        return json({ ok: true, months: all.map((m) => ({ ym: m, label: monthLabel(m) })), sel, steps: LOST_STEPS, prog, report: await lastLost(env, sel), hidden });
+      }
+      case "/api/lost/hide": {
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        const keys = (Array.isArray(body.keys) ? body.keys : []).map((k: unknown) => String(k).slice(0, 200)).slice(0, 100);
+        let hidden: string[] = JSON.parse((await env.STATE.get("lost:hidden")) ?? "[]");
+        if (body.all === "show") hidden = [];
+        else if (body.on === false) hidden = hidden.filter((k) => !keys.includes(k));
+        else hidden = [...new Set([...hidden, ...keys])].slice(-2000);
+        await env.STATE.put("lost:hidden", JSON.stringify(hidden));
+        return json({ ok: true, hidden });
       }
       case "/api/lost/run": {
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
