@@ -131,6 +131,20 @@ export function buildAgreement(s: Seller, now = new Date()): Uint8Array {
         );
       return p;
     });
+    // Rekvizitlar jadvali bitta sahifaga sig'sin: shrift 14 → 11 pt, matn chapga tekislanadi, qatorlar bo'linmaydi
+    xml = xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (tbl) =>
+      tbl
+        .replace(/<w:sz w:val="\d+"\/>/g, '<w:sz w:val="22"/>')
+        .replace(/<w:szCs w:val="\d+"\/>/g, '<w:szCs w:val="22"/>')
+        .replace(/<w:jc w:val="(?:both|distribute)"\/>/g, '<w:jc w:val="left"/>')
+        .replace(/<w:p>(?!<w:pPr>)/g, '<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>')
+        .replace(/<w:pPr>(?![\s\S]{0,400}?<w:jc )/g, '<w:pPr><w:jc w:val="left"/>')
+        .replace(/<w:trPr>/g, "<w:trPr><w:cantSplit/>")
+        .replace(/<w:tr>(?!<w:trPr>)/g, "<w:tr><w:trPr><w:cantSplit/></w:trPr>")
+        .replace(/<w:spacing [^>]*\/>/g, '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>')
+        .replace(/<w:pPr>(?![\s\S]{0,400}?<w:spacing )/g, '<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>')
+        .replace(/<w:trHeight w:val="\d+"\/>/g, ""),
+    );
     return xml;
   });
 }
