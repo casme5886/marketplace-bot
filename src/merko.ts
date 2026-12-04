@@ -36,8 +36,44 @@ export class MerkoError extends Error {
   }
 }
 
+/**
+ * Server → Merko so'rovi. Ommaviy manzil (Cloudflare orqali) ichki serverdan ochilmay qolsa
+ * («fetch failed»), xuddi shu so'rov Coolify ichki tarmog'i orqali Merko konteyneriga yuboriladi.
+ */
+const INTERNAL = [
+  String((globalThis as any).process?.env?.MERKO_INTERNAL_URL ?? ""),
+  "http://xuhwyxm8f3ukhq2uk8y3yx2t:3000",
+].filter(Boolean);
+let viaInternal = ""; // ishlagan ichki manzil — keyingi so'rovlar to'g'ridan-to'g'ri shunga
+export async function mfetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const u = new URL(url);
+  const host = u.host;
+  const tryAt = (origin: string, ms: number) => {
+    const t = new URL(u.pathname + u.search, origin).toString();
+    const h = new Headers(init.headers ?? {});
+    if (origin !== u.origin) { h.set("x-forwarded-host", host); h.set("x-forwarded-proto", "https"); }
+    return fetch(t, { ...init, headers: h, signal: AbortSignal.timeout(ms) });
+  };
+  if (viaInternal) {
+    try { return await tryAt(viaInternal, 15000); } catch { viaInternal = ""; }
+  }
+  try {
+    return await tryAt(u.origin, 8000);
+  } catch (e) {
+    for (const alt of INTERNAL) {
+      try {
+        const r = await tryAt(alt, 8000);
+        viaInternal = alt;
+        console.log("merko: public URL unreachable, using internal", alt);
+        return r;
+      } catch {}
+    }
+    throw e;
+  }
+}
+
 async function req<T = any>(c: Pick<MerkoConn, "base" | "key">, path: string, init: RequestInit = {}): Promise<T> {
-  const r = await fetch(c.base + path, {
+  const r = await mfetch(c.base + path, {
     ...init,
     headers: { authorization: `Bearer ${c.key}`, "content-type": "application/json", accept: "application/json", ...(init.headers ?? {}) },
   });
@@ -53,7 +89,7 @@ async function req<T = any>(c: Pick<MerkoConn, "base" | "key">, path: string, in
 /** Bir martalik kodni API kalitga almashtirish */
 export async function merkoExchange(env: Env, code: string): Promise<MerkoConn & { userName: string }> {
   const base = merkoBase(env);
-  const r = await fetch(base + "/api/v1/connect/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+  const r = await mfetch(base + "/api/v1/connect/exchange", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.api_key) throw new Error(j?.error?.message ?? `Merko ${r.status}`);
   const c: MerkoConn = { base, key: String(j.api_key), tenant: String(j.tenant?.name ?? "Merko"), tenantId: j.tenant?.id ? String(j.tenant.id) : undefined, t: Date.now() };
