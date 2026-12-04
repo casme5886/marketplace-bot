@@ -160,6 +160,29 @@ button.shoprow:active{background:var(--soft)}
 .shoprow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .shoprow:last-child{border-bottom:0}
 .sq{width:32px;height:32px;border-radius:9px;background:#EDE7FB;color:#5B21B6;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
+.fl{background:var(--card);border-radius:22px;box-shadow:0 8px 24px rgba(76,29,149,.10);padding:6px 16px 8px}
+.fl h3{margin:12px 0 2px;font-size:16px;font-family:var(--fd)}
+.flg{font-size:12px;font-weight:700;color:var(--mute);margin:14px 0 2px;letter-spacing:.01em}
+.fli{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.flg+.fli,.fl h3+.fli{border-top:0}
+.fli i{flex:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:19px;background:var(--acc-soft)}
+.fli i.t1{background:#EDE7FB}.fli i.t2{background:#FFEFD6}.fli i.t3{background:#FFE4E2}.fli i.t4{background:#E3F5EA}
+html[data-theme=dark] .fli i{background:var(--soft)}
+.fli b{display:block;font-size:14.5px;line-height:1.3}
+.fli small{display:block;font-size:13px;line-height:1.4;color:var(--mute);margin-top:1px}
+.plan{background:var(--hero);color:#fff;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 30px -12px rgba(71,69,219,.55)}
+.plan .pt{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.plan .pt b{font-size:16px}
+.plan .tag{background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
+.plan .pr{font-family:var(--fd);font-size:30px;font-weight:700;line-height:1}
+.plan .pr small{font-size:14px;font-weight:600;opacity:.8}
+.plan ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.plan li{display:flex;gap:8px;align-items:flex-start}
+.plan li:before{content:"✓";font-weight:800}
+.plan .how{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;font-size:12.5px;line-height:1.45}
+.ntc{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:20px;padding:14px 16px;box-shadow:0 8px 24px rgba(76,29,149,.10)}
+.ntc i{flex:none;width:38px;height:38px;border-radius:12px;background:#FFEFD6;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:19px}
+.ntc b{font-size:14.5px}.ntc small{display:block;font-size:13px;color:var(--mute);line-height:1.4;margin-top:1px}
 /* ---- Merko uslubi ---- */
 main{zoom:var(--z)}
 .card,.tile,.link{border-color:transparent;box-shadow:var(--sh);border-radius:20px}
@@ -2383,8 +2406,9 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }).join("") + "</div>";
     };
     var feats = function (arr) {
-      return '<div class="card col" style="gap:12px;border:0;border-radius:22px;padding:18px;box-shadow:0 8px 24px rgba(76,29,149,.10)"><b style="font-size:16px">✨ Nima qilish mumkin</b>' + arr.map(function (f) {
-        return '<div class="row" style="gap:12px;align-items:flex-start"><span style="flex:none;font-size:20px;line-height:1.2">' + f[0] + '</span><div><b style="font-size:14px">' + f[1] + '</b><div style="font-size:13px;line-height:1.5;color:var(--mute);margin-top:2px">' + f[2] + "</div></div></div>";
+      return '<div class="fl"><h3>✨ Nima qila olasiz</h3>' + arr.map(function (f) {
+        if (typeof f === "string") return '<div class="flg">' + f + "</div>";
+        return '<div class="fli"><i class="' + (f[3] || "") + '">' + f[0] + '</i><div style="min-width:0"><b>' + f[1] + "</b><small>" + f[2] + "</small></div></div>";
       }).join("") + "</div>";
     };
     var on = { uzum: me.shops.length > 0, ozon: me.mp.oz, wb: me.mp.wb };
@@ -2414,19 +2438,21 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         '<button type="button" class="btn dark" style="min-height:50px;border-radius:999px" data-hlink="1">Ulash</button>' +
         '<small class="muted">Avval 1–2-qadamni bajaring, aks holda bot do\'koningizni ko\'ra olmaydi.</small></div>';
       h += feats([
-        ["🎯", "FBO slot avtomatik band qilish", "Nakladnoy yarating (slotni qo'lda olmang) → «➕ Yangi» → sana va vaqt. Bot 24/7 tekshiradi va bo'sh slot chiqishi bilan ushlaydi. Sanani 2–3 kun kengroq tanlasangiz, imkoniyat oshadi."],
-        ["↩️", "Qaytarish (vozvrat) sloti", "Qaytarib olish nakladnoylari uchun ham xuddi shunday kuzatuv qo'yiladi."],
-        ["📦", "FBS buyurtmalar", "Yangi buyurtmalar «Buyurtma» bo'limida. Bitta bosishda yig'ishga olish, muddat va summa ko'rinadi."],
-        ["🏷", "Yorliqlar (stiker)", "Uzum uslubidagi stiker: SKU, QR va oxirgi 4 raqam. «Saqlash» yoki «Botga yuborish»."],
-        ["🚚", "FBS topshirish nakladnoyi", "«➕ Yangi» → FBS → buyurtmalar → punkt va vaqt. Joy bo'lmasa, bot kuzatib band qiladi."],
-        ["🧩", "Bo'lib topshirish", "Ko'p buyurtmani 2–5 qismga bo'lib, bir tumandagi yaqin punktlarga topshirish. Qism soni va eng kam buyurtmani o'zingiz tanlaysiz."],
-        ["📊", "Statistika", "Buyurtmalar soni, summa va eng ko'p sotilgan mahsulotlar."]
+        "Slotlar",
+        ["🎯", "FBO slotni avtomatik olish", "Nakladnoy va sanani tanlang — bo'sh slot chiqishi bilan bot band qiladi.", "t1"],
+        ["↩️", "Qaytarish sloti", "Qaytarib olish nakladnoylari uchun ham xuddi shunday.", "t1"],
+        "FBS",
+        ["📦", "Buyurtmalar", "Muddat va summa bilan. Bir bosishda yig'ishga olish.", "t2"],
+        ["🏷", "Stikerlar", "SKU, QR va oxirgi 4 raqam — saqlang yoki botga yuboring.", "t2"],
+        ["🚚", "Topshirish", "Punkt va vaqtni tanlang. Joy bo'lmasa, bot kutib band qiladi.", "t2"],
+        ["🧩", "Bo'lib topshirish", "Ko'p buyurtmani 2–5 qismga bo'lib, yaqin punktlarga.", "t2"]
       ].concat(!me.staff ? [
-        ["🔎", "Yo'qolgan tovarlarni topish", "Bot Uzum hisobotlarini tekshiradi: omborga olib borilgan, lekin qabul qilinmagan, kam chiqqan yoki qaytmagan tovarlar, pullik saqlashda qolgan qaytarishlar va brak. Har biri uchun nechta, qaysi tovar va qancha pul ekanini ko'rsatadi. Asosiy → «Yo'qolgan tovarlar»."],
-        ["📝", "Kompensatsiya arizasi", "Yo'qolgan tovar uchun Uzum talab qiladigan ariza va kelishuvni bot o'zi to'ldiradi: rekvizitlar, tovarlar, shtrix-kod, narx va komissiya. Tayyor Word faylni yuklab olasiz yoki botga yuboriladi. Murojaat matni o'zbek va rus tilida."],
-        ["🙈", "«Kerak emas» belgisi", "O'zingiz olib bormagan yoki allaqachon hal bo'lgan tovarni bir bosishda ro'yxatdan yashirasiz. Xohlasangiz qayta ko'rsatish mumkin."]
-      ] : []).concat(me.owner ? [
-        ["🔄", "FBS qoldig'ini Merko bilan bog'lash", "Merko omboridagi qoldiq Uzum FBS'ga avtomatik yuboriladi: do'konda sotilsa, Uzum'da ham kamayadi. Nomi yoki shtrix-kodi har xil bo'lsa ham, bot mos mahsulotni o'zi taklif qiladi — tasdiqlash kifoya."]
+        "Yo'qolgan tovarlar",
+        ["🔎", "Yo'qolganini topish", "Qabul qilinmagan, kam chiqqan va qaytmagan tovarlar — soni va summasi bilan.", "t3"],
+        ["📝", "Kompensatsiya arizasi", "Uzum talab qiladigan ariza va kelishuv — tayyor Word faylda.", "t3"],
+        ["🙈", "«Kerak emas»", "Olib bormagan tovaringizni ro'yxatdan bir bosishda yashiring.", "t3"]
+      ] : []).concat(["Hisobot", ["📊", "Statistika", "Buyurtmalar soni, summa va eng ko'p sotilganlar.", "t4"]]).concat(me.owner ? [
+        ["🔄", "Merko qoldig'i", "Merko'dagi qoldiq Uzum FBS'ga avtomatik yuboriladi.", "t4"]
       ] : []));
     } else if (mp === "ozon") {
       h += status("Ozon");
@@ -2468,9 +2494,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         ["📊", "Statistika", "WB buyurtmalari umumiy statistikada hisoblanadi."]
       ]);
     }
-    h += '<div class="lbl" style="margin-top:4px">Umumiy</div>';
-    h += card("💳 Obuna", "Birinchi <b>3 kun — bepul</b>. Keyin oylik obuna" + (price ? " — <b>" + esc(price) + "</b>" : "") + ": Uzum, Ozon, WB, FBO va FBS — <b>hammasi bitta to'lovda, cheksiz</b>. Profil → kartaga o'tkazing → chek suratini yuboring. Admin tasdiqlagach obuna uzayadi. 3 oyga −10%.");
-    h += card("🔔 Bildirishnomalar", "Slot olinganda, yangi buyurtma kelganda va obuna tugashiga oz qolganda bot xabar yuboradi. Hammasi «🔔 Xabarlar» bo'limida 14 kun saqlanadi.");
+    var priceTxt = price ? (/^\s*[\d\s]+\s*$/.test(price) ? Number(String(price).replace(/\D/g, "")).toLocaleString("ru-RU").replace(/\u00a0/g, " ") + " <small>so'm / oy</small>" : esc(price)) : "";
+    h += '<div class="plan"><div class="pt"><b>💳 Obuna</b><span class="tag">3 kun bepul</span></div>' +
+      (priceTxt ? '<div class="pr">' + priceTxt + "</div>" : "") +
+      "<ul><li>Uzum, Ozon va WB — bitta obunada</li><li>FBO va FBS, cheklovsiz</li><li>3 oyga to'lasangiz −10%</li></ul>" +
+      '<div class="how">To\'lash: Profil → kartaga o\'tkazing → chek suratini yuboring. Admin tasdiqlagach obuna uzayadi.</div></div>';
+    h += '<div class="ntc"><i>🔔</i><div><b>Bildirishnomalar</b><small>Slot olinganda, yangi buyurtma kelganda va obuna tugashidan oldin bot xabar beradi. «Xabarlar» bo\'limida 14 kun saqlanadi.</small></div></div>';
     if (me.sub && me.sub.contact) h += '<div class="card row" style="gap:10px;border:0;border-radius:22px;box-shadow:0 8px 24px rgba(76,29,149,.10)">' + ic("chat") + '<span class="grow"><b style="font-size:14px">Savol bo\'lsa — yozing</b><small>' + esc(me.sub.contact) + "</small></span></div>";
     return h;
   }
