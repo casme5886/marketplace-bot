@@ -1060,6 +1060,21 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         }
         return json({ ok: true, seller: JSON.parse((await lc.store.get("claim:seller")) ?? "null") });
       }
+      // 📷 Suratlardan PDF (ilovada yasalgan) — yuklab olish havolasi yoki botga yuborish
+      case "/api/pdf": {
+        const b64 = String(body.pdf ?? "");
+        if (!b64 || b64.length > 20_000_000) return fail("Fayl juda katta yoki bo'sh");
+        const bin = atob(b64);
+        const data = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+        if (String.fromCharCode(...data.slice(0, 5)) !== "%PDF-") return fail("PDF emas");
+        const name = (String(body.name ?? "hujjat").replace(/[^\w\-. ]+/g, "").trim().slice(0, 60) || "hujjat").replace(/\.pdf$/i, "") + ".pdf";
+        const token = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        await env.STATE.put(`lbl:${token}`, JSON.stringify({ data: b64, mime: "application/pdf", name }), { expirationTtl: 1800 });
+        let sent = false;
+        if (body.tg) await sendDocument(env, v.uid, data, name, "application/pdf", "📄 " + name).then(() => (sent = true)).catch(() => {});
+        return json({ ok: true, url: `/lbl/${token}?dl=1`, name, sent });
+      }
       case "/api/lost/claim": {
         const lc = await lostCtx(env, v);
         if ("err" in lc) return fail(lc.err, 403);

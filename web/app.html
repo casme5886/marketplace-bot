@@ -194,6 +194,12 @@ html[data-theme=dark] .fli i{background:var(--soft)}
 .lsec.col{background:var(--card);border-radius:18px;padding:10px 12px;box-shadow:var(--sh)}
 .clst{flex:none;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
 .clst.tamb{background:var(--amb-soft);color:var(--amb)}.clst.tok{background:#E3F5EA;color:#16803C}.clst.tred{background:var(--red-soft);color:var(--red)}
+.scgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.scpg{position:relative;border-radius:12px;overflow:hidden;background:#fff;border:1px solid var(--line);aspect-ratio:3/4}
+.scpg img{width:100%;height:100%;object-fit:contain;display:block}
+.scpg span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;border-radius:8px;padding:2px 7px}
+.scpg button{position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:1}
+.scpg button.up{right:auto;left:5px}
 /* ---- Merko uslubi ---- */
 main{zoom:var(--z)}
 .card,.tile,.link{border-color:transparent;box-shadow:var(--sh);border-radius:20px}
@@ -1231,6 +1237,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cld="claim" style="flex:1"' + (ready && on.length && !c.busy ? "" : " disabled") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cld="claim" data-tg="1" style="flex:1"' + (ready && on.length && !c.busy ? "" : " disabled") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
       '<div class="docr"><span class="ic amb">' + ic("book") + '</span><span class="grow"><b>Qo\'shimcha shartnoma (Доп. соглашение)</b><small>Chop eting → imzolang → skanerlang (PDF)</small></span></div>' +
       '<div class="row" style="gap:8px"><button type="button" class="btn dark" data-cld="agree" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">⬇️ Yuklab olish</button>" + (TG ? '<button type="button" class="btn" data-cld="agree" data-tg="1" style="flex:1"' + (ready && !c.busy ? "" : " disabled") + ">✈️ Botga yuborish</button>" : "") + "</div>" +
+      '<div class="docr"><span class="ic" style="background:#E3F5EA;color:#16803C">' + ic("book") + '</span><span class="grow"><b>Imzolangan nusxani PDF qilish</b><small>Suratga olgan sahifalaringizni shu yerning o\'zida PDF qiling — boshqa saytga kirish shart emas</small></span></div>' +
+      '<button type="button" class="btn" data-scanpdf="1" style="min-height:46px">📷 Suratlardan PDF yasash</button>' +
       (!ready ? '<small class="muted">Avval rekvizitlarni saqlang.</small>' : "") + "</div>";
     h += '<div class="card col" style="gap:10px;background:#E3F5EA;box-shadow:none"><div class="row" style="gap:12px"><span style="font-size:26px">📨</span><span class="grow"><b>Arizani Uzum\'ga yubordingizmi?</b><small>Belgilang — bu ' + on.length + ' ta tovar «Yuborilgan arizalar» bo\'limiga o\'tadi va yo\'qolganlar ro\'yxatidan chiqadi. Javob kelganda «To\'landi» yoki «Rad etildi» deb belgilaysiz.</small></span></div><button type="button" class="btn" data-csent="1" style="background:#16A34A;color:#fff;border:0;min-height:48px"' + (on.length && !c.busy ? "" : " disabled") + '>✅ Yubordim — «Yuborilgan»ga o\'tkazish</button></div>';
     // Yo'riqnoma
@@ -1242,8 +1250,112 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       "<li>Fayl noto'g'ri to'ldirilsa yoki asl nusxa yetkazilmasa — tovar topilmaganda ham kompensatsiya to'lanmaydi.</li></ol></div>";
     return h;
   }
+  /* ---------- 📷 Suratlardan PDF ---------- */
+  function scanImg(file, bw) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var max = 1700, k = Math.min(1, max / Math.max(im.width, im.height));
+        var w = Math.round(im.width * k), h = Math.round(im.height * k);
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        var g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);
+        if (bw) {
+          // «Skaner» ko'rinishi: kulrang, oq fon tozaroq, matn to'qroq
+          var dt = g.getImageData(0, 0, w, h), a = dt.data;
+          for (var i = 0; i < a.length; i += 4) {
+            var y = 0.299 * a[i] + 0.587 * a[i + 1] + 0.114 * a[i + 2];
+            y = (y - 60) * 1.45; y = y > 235 ? 255 : y < 0 ? 0 : y;
+            a[i] = a[i + 1] = a[i + 2] = y;
+          }
+          g.putImageData(dt, 0, 0);
+        }
+        URL.revokeObjectURL(url);
+        res({ src: cv.toDataURL("image/jpeg", 0.8), w: w, h: h });
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error("Suratni o'qib bo'lmadi")); };
+      im.src = url;
+    });
+  }
+  /** Oddiy PDF: har bir JPEG — alohida A4 sahifa */
+  function makePdf(pages) {
+    var enc = new TextEncoder(), parts = [], len = 0, offs = [];
+    var put = function (x) { var u = typeof x === "string" ? enc.encode(x) : x; parts.push(u); len += u.length; };
+    var obj = function (n, body) { offs[n] = len; put(n + " 0 obj\n"); body(); put("\nendobj\n"); };
+    var n = pages.length, kids = [];
+    for (var i = 0; i < n; i++) kids.push((3 + i * 3) + " 0 R");
+    put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+    obj(1, function () { put("<< /Type /Catalog /Pages 2 0 R >>"); });
+    obj(2, function () { put("<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>"); });
+    pages.forEach(function (p, i) {
+      var pg = 3 + i * 3, im = pg + 1, ct = pg + 2;
+      var bin = atob(p.src.split(",")[1]), jb = new Uint8Array(bin.length);
+      for (var j = 0; j < bin.length; j++) jb[j] = bin.charCodeAt(j);
+      var W = 595.28, H = 841.89, m = 18, s = Math.min((W - 2 * m) / p.w, (H - 2 * m) / p.h);
+      var dw = p.w * s, dh = p.h * s, x = (W - dw) / 2, y = (H - dh) / 2;
+      var cs = "q " + dw.toFixed(2) + " 0 0 " + dh.toFixed(2) + " " + x.toFixed(2) + " " + y.toFixed(2) + " cm /Im" + i + " Do Q";
+      obj(pg, function () { put("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /XObject << /Im" + i + " " + im + " 0 R >> >> /Contents " + ct + " 0 R >>"); });
+      obj(im, function () { put("<< /Type /XObject /Subtype /Image /Width " + p.w + " /Height " + p.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jb.length + " >>\nstream\n"); put(jb); put("\nendstream"); });
+      obj(ct, function () { put("<< /Length " + cs.length + " >>\nstream\n" + cs + "\nendstream"); });
+    });
+    var total = 3 + n * 3, xref = len;
+    put("xref\n0 " + total + "\n0000000000 65535 f \n");
+    for (var k = 1; k < total; k++) put(String(offs[k]).padStart(10, "0") + " 00000 n \n");
+    put("trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+    var out = new Uint8Array(len), o = 0;
+    parts.forEach(function (u) { out.set(u, o); o += u.length; });
+    return out;
+  }
+  function scanPdfSheet() {
+    var st = { pages: [], bw: true, busy: "", files: [] };
+    var body = function () {
+      var h = '<div class="row" style="justify-content:space-between"><b style="font-size:16px">📷 Suratlardan PDF</b><button type="button" class="chip" data-close="1">Yopish</button></div>' +
+        '<small class="muted">Imzolangan har bir sahifani suratga oling (yorug\' joyda, qog\'oz to\'liq ko\'rinsin). Har bir surat — PDFning bitta sahifasi.</small>' +
+        '<label class="btn dark" style="display:flex;align-items:center;justify-content:center;min-height:50px;cursor:pointer">📷 Surat qo\'shish<input type="file" accept="image/*" multiple id="scanin" style="display:none"></label>';
+      if (st.pages.length) {
+        h += '<div class="scgrid">' + st.pages.map(function (p, i) {
+          return '<div class="scpg"><img src="' + p.src + '" alt="' + (i + 1) + '-sahifa"><span>' + (i + 1) + '</span><button type="button" data-scdel="' + i + '" aria-label="O\'chirish">✕</button>' +
+            (i ? '<button type="button" class="up" data-scup="' + i + '" aria-label="Oldinga">↑</button>' : "") + "</div>";
+        }).join("") + "</div>";
+        h += '<button type="button" class="opt' + (st.bw ? " on" : "") + '" data-scbw="1"><span class="radio"></span><span class="grow"><b>Skaner ko\'rinishi</b><small>Oq-qora, fon tozalanadi — skanerdan chiqqandek</small></span></button>';
+        h += '<div class="row" style="gap:8px"><button type="button" class="cta" data-scgo="dl" style="flex:1"' + (st.busy ? " disabled" : "") + ">" + (st.busy === "dl" ? "Tayyorlanmoqda…" : "⬇️ PDF yuklab olish") + "</button>" +
+          (TG ? '<button type="button" class="btn" data-scgo="tg" style="min-height:52px"' + (st.busy ? " disabled" : "") + ">" + (st.busy === "tg" ? "…" : "✈️ Botga") + "</button>" : "") + "</div>" +
+          '<small class="muted">' + st.pages.length + " sahifa. Tayyor PDFni Uzum Seller → Yordam xizmati chatiga Претензия bilan birga biriktiring.</small>";
+      }
+      return h;
+    };
+    var redraw = function (ov) { var el = ov.querySelector(".sheet"); if (el) el.innerHTML = body(); };
+    var reprocess = function (ov) {
+      st.busy = "proc"; redraw(ov);
+      Promise.all(st.files.map(function (f) { return scanImg(f, st.bw); })).then(function (pp) { st.pages = pp; st.busy = ""; redraw(ov); }).catch(function (e) { st.busy = ""; toast(e.message); redraw(ov); });
+    };
+    var ov = skSheet(body(), function (dd, b, ov2) {
+      if (dd.scdel !== undefined) { var i = Number(dd.scdel); st.files.splice(i, 1); st.pages.splice(i, 1); redraw(ov2); return; }
+      if (dd.scup !== undefined) { var j = Number(dd.scup); [st.files[j - 1], st.files[j]] = [st.files[j], st.files[j - 1]]; [st.pages[j - 1], st.pages[j]] = [st.pages[j], st.pages[j - 1]]; redraw(ov2); return; }
+      if (dd.scbw) { st.bw = !st.bw; reprocess(ov2); return; }
+      if (dd.scgo) {
+        st.busy = dd.scgo; redraw(ov2);
+        setTimeout(function () {
+          var pdf = makePdf(st.pages), bin = "";
+          for (var i = 0; i < pdf.length; i += 0x8000) bin += String.fromCharCode.apply(null, pdf.subarray(i, i + 0x8000));
+          api("pdf", { pdf: btoa(bin), name: "Dop-soglashenie-imzolangan", tg: dd.scgo === "tg" }).then(function (j) {
+            st.busy = ""; redraw(ov2);
+            if (dd.scgo === "tg") { toast(j.sent ? "✅ PDF bot chatiga yuborildi" : "Yuborib bo'lmadi — yuklab oling"); if (j.sent) return; }
+            var url = location.origin + j.url;
+            try { if (TG && TG.openLink) TG.openLink(url); else window.open(url, "_blank"); } catch (x) { location.href = url; }
+          }).catch(function (e) { st.busy = ""; toast(e.message); redraw(ov2); });
+        }, 30);
+      }
+    });
+    ov.addEventListener("change", function (e) {
+      if (e.target.id !== "scanin" || !e.target.files.length) return;
+      var fs = [].slice.call(e.target.files, 0, 20);
+      st.busy = "proc";
+      Promise.all(fs.map(function (f) { return scanImg(f, st.bw); })).then(function (pp) { st.files = st.files.concat(fs); st.pages = st.pages.concat(pp); st.busy = ""; redraw(ov); }).catch(function (er) { st.busy = ""; toast(er.message); });
+    });
+  }
   function claimClick(d, b) {
     var c = S.cl; if (!c) return false;
+    if (d.scanpdf) { scanPdfSheet(); return true; }
     if (d.csent) {
       var sel = c.items.filter(function (i) { return i.on; });
       confirmBox(sel.length + " ta tovar uchun ariza Uzum'ga yuborildi deb belgilanadi va ular «Yuborilgan arizalar» bo'limiga o'tadi.", { title: "Ariza yuborildimi?", icon: "📨", ok: "Ha, yubordim", cancel: "Bekor qilish" }).then(function (ok) {
