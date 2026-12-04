@@ -73,7 +73,7 @@ interface Report {
   errs: string[];
 }
 
-const KEYP = "lost:report:v6";
+const KEYP = "lost:report:v7";
 const keyOf = (months: string[]) => `${KEYP}:${[...months].sort().join(",")}`;
 
 /* ---------- Oylar ---------- */
@@ -217,6 +217,14 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
 
+  // Bir do'kon bir nechta profil orqali ko'rinsa — takrorlar olib tashlanadi
+  const uniq = <T,>(a: T[], key: (x: T) => string) => {
+    const seen = new Set<string>();
+    return a.filter((x) => (seen.has(key(x)) ? false : (seen.add(key(x)), true)));
+  };
+  rep.fbo = uniq(rep.fbo, (x) => `${x.shopId}:${x.invId}:${x.skuId ?? x.sku}`);
+  rep.missing = uniq(rep.missing, (x) => `${x.shop}:${x.barcode ?? x.sku}`);
+  rep.defected = uniq(rep.defected, (x) => `${x.shop}:${x.barcode ?? x.sku}`);
   for (const f of rep.fbo) {
     const i = f.skuId ? skuInfo.get(f.skuId) : undefined;
     if (i) {
@@ -255,6 +263,7 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
     }
   }
 
+  rep.fbs = uniq(rep.fbs, (x) => x.invoice);
   // 4) Qaytarishlar: omborda kutayotganlar
   for (const { acc: a, shops } of all) {
     for (const s of shops) {
@@ -280,6 +289,7 @@ async function scan(env: Env, monthsArr: string[], progress: (step: number, note
       }
     }
   }
+  rep.returns = uniq(rep.returns, (x) => x.id);
   return rep;
 }
 
