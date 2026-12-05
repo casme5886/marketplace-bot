@@ -988,7 +988,8 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const list = await wbPrices(env);
         if (body?.task) return json({ ok: true, task: await wbPriceTask(env, Number(body.task)) });
         if (!body?.apply) return json({ ok: true, list });
-        const r = await wbRaisePrices(env, list, Number(body.pct ?? 0));
+        const only = Array.isArray(body.only) ? new Set((body.only as any[]).map(Number)) : null;
+        const r = await wbRaisePrices(env, only ? list.filter((x) => only.has(x.nmID)) : list, Number(body.pct ?? 0));
         return json({ ok: true, ...r });
       }
       case "/api/finance":
