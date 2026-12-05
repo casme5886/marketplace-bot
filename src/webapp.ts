@@ -22,7 +22,8 @@ import { wbMerge, wbPrices, wbPriceTask, wbRaisePrices } from "./wb";
 import { ozonMoney, uzumMoney, wbMoney, type MpMoney } from "./finance";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
-import { assertSameTenant, merkoExchange, saveMerko } from "./merko";
+import { assertSameTenant, getMerko, merkoExchange, saveMerko, type MerkoConn } from "./merko";
+import { checkWebLogin, dropWebPassword, hasWebPassword, setWebPassword } from "./webauth";
 import { sendDocument } from "./telegram";
 import { buildAgreement, buildClaim, type ClaimItem, type Seller } from "./claimdoc";
 import { LOST_STEPS, type LostScope, lastLost, lastMonths, lostDetailData, lostProgress, monthLabel, startLostScan } from "./lost";
@@ -780,6 +781,7 @@ async function me(env: Env, v: Viewer): Promise<Json> {
     fullName: [v.user.first_name, v.user.last_name].filter(Boolean).join(" "),
     username: v.user.username ?? "",
     phone: phone ? fmtPhone(phone) : "",
+    webPw: await hasWebPassword(env, v.uid),
     staff: v.staff,
     owner: await isOwner(env, v),
     shops: v.shops.map((s) => ({ id: s.id, name: s.name })),
@@ -886,6 +888,49 @@ function page(title: string, msg: string, status = 400) {
   return new Response(html, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
+function rndToken(n = 24) {
+  const tok = crypto.getRandomValues(new Uint8Array(n));
+  return btoa(String.fromCharCode(...tok)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+/** Sayt sessiyasi: wsess:<token> → foydalanuvchi; qaytaradi — Set-Cookie qiymati */
+async function newSession(env: Env, uid: number, name: string): Promise<string> {
+  const token = rndToken();
+  await env.STATE.put(`wsess:${token}`, JSON.stringify({ id: uid, first_name: name || "", web: true }), { expirationTtl: SESS_DAYS * 86400 });
+  return `mh_s=${token}; Path=/; Max-Age=${SESS_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
+}
+async function displayName(env: Env, uid: number) {
+  const un = (await env.STATE.get(`uname:${uid}`)) ?? "";
+  return un.replace(/ \(@[^)]+\)$/, "").trim();
+}
+/**
+ * Merko biznesini MarketHub hisobiga biriktirish.
+ * Egasi — asosiy ulanish; mijoz — o'z hisobida (t:<uid>:) saqlanadi. mkt:<tenantId> → uid.
+ */
+async function linkMerko(env: Env, uid: number, conn: MerkoConn): Promise<void> {
+  const owner = Number(await getOwner(env));
+  const tid = conn.tenantId ?? "";
+  const mapped = tid ? Number(await env.STATE.get(`mkt:${tid}`)) || 0 : 0;
+  if (mapped && mapped !== uid) throw new Error("Bu Merko biznesi boshqa MarketHub hisobiga ulangan");
+  if (uid === owner) {
+    await assertSameTenant(env, conn.tenantId);
+    await saveMerko(env, conn);
+  } else {
+    const te = await CL.tenantEnv(env, uid);
+    const prev = await getMerko(te);
+    if (prev?.tenantId && tid && prev.tenantId !== tid) await env.STATE.delete(`mkt:${prev.tenantId}`);
+    await saveMerko(te, conn);
+  }
+  if (tid) await env.STATE.put(`mkt:${tid}`, String(uid));
+}
+/** Merko biznesi qaysi MarketHub hisobiga tegishli (bo'lmasa 0) */
+async function merkoOwnerUid(env: Env, tenantId?: string): Promise<number> {
+  if (!tenantId) return 0;
+  const m = Number(await env.STATE.get(`mkt:${tenantId}`)) || 0;
+  if (m) return m;
+  const own = await getMerko(env);
+  return own?.tenantId === tenantId ? Number(await getOwner(env)) || 0 : 0;
+}
+
 /** Merko → Ilovalar → MarketHub → «Ochish»: bir martalik kod → Merko ulanishi + sayt sessiyasi */
 async function merkoSso(env: Env, url: URL): Promise<Response> {
   const code = String(url.searchParams.get("code") ?? "");
@@ -894,20 +939,17 @@ async function merkoSso(env: Env, url: URL): Promise<Response> {
   if (!owner) return page("MarketHub hali sozlanmagan", "Avval MarketHub botida admin sifatida ro'yxatdan o'ting.", 503);
   try {
     const c = await merkoExchange(env, code);
-    await assertSameTenant(env, c.tenantId);
     const { userName, ...conn } = c;
-    await saveMerko(env, conn);
-    const tok = crypto.getRandomValues(new Uint8Array(24));
-    const token = btoa(String.fromCharCode(...tok)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    await env.STATE.put(`wsess:${token}`, JSON.stringify({ id: owner, first_name: userName || conn.tenant, web: true }), { expirationTtl: SESS_DAYS * 86400 });
-    return new Response(null, {
-      status: 302,
-      headers: {
-        location: "/app#stock",
-        "set-cookie": `mh_s=${token}; Path=/; Max-Age=${SESS_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
-        "cache-control": "no-store",
-      },
-    });
+    const uid = await merkoOwnerUid(env, conn.tenantId);
+    if (!uid) {
+      // Hali biror hisobga ulanmagan biznes: login-parol bilan kirib (yoki botda) ulaydi
+      const pend = rndToken(18);
+      await env.STATE.put(`mkpend:${pend}`, JSON.stringify({ conn, name: userName || conn.tenant }), { expirationTtl: 86400 });
+      return new Response(null, { status: 302, headers: { location: `/app?link=${pend}`, "cache-control": "no-store" } });
+    }
+    await linkMerko(env, uid, conn);
+    const cookie = await newSession(env, uid, (await displayName(env, uid)) || userName || conn.tenant);
+    return new Response(null, { status: 302, headers: { location: "/app", "set-cookie": cookie, "cache-control": "no-store" } });
   } catch (e) {
     return page("Kirib bo'lmadi", (e as Error).message.replace(/[<>&]/g, ""));
   }
@@ -934,6 +976,33 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
   }
   // 🏷 Yorliq fayli — maxfiy 10 daqiqalik havola (Telegram downloadFile sarlavha yubormaydi)
   if (url.pathname.startsWith("/lbl/")) return serveLabel(env, url.pathname.slice(5), url.searchParams.get("dl") === "1");
+  // 🔑 Login-parol bilan kirish (sessiyasiz)
+  if (url.pathname === "/api/web/login" && req.method === "POST") {
+    const b: any = await req.json().catch(() => ({}));
+    try {
+      const ip = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+      const r = await checkWebLogin(env, String(b.phone ?? ""), String(b.pw ?? ""), ip);
+      let msg = "";
+      if (typeof b.link === "string" && /^[A-Za-z0-9_-]{16,40}$/.test(b.link)) {
+        const raw = await env.STATE.get(`mkpend:${b.link}`);
+        if (raw) {
+          const p = JSON.parse(raw) as { conn: MerkoConn; name: string };
+          await linkMerko(env, r.uid, p.conn);
+          await env.STATE.delete(`mkpend:${b.link}`);
+          msg = `✅ Merko ulandi: ${p.conn.tenant}`;
+        }
+      }
+      const cookie = await newSession(env, r.uid, (await displayName(env, r.uid)) || r.name);
+      return new Response(JSON.stringify({ ok: true, msg }), { headers: { "content-type": "application/json", "set-cookie": cookie, "cache-control": "no-store" } });
+    } catch (e) {
+      return fail((e as Error).message, 400);
+    }
+  }
+  if (url.pathname === "/api/web/pend") {
+    const t = url.searchParams.get("t") ?? "";
+    const raw = /^[A-Za-z0-9_-]{16,40}$/.test(t) ? await env.STATE.get(`mkpend:${t}`) : null;
+    return json(raw ? { ok: true, tenant: JSON.parse(raw).conn.tenant } : { ok: false });
+  }
   let user = await verifyInitData(env, req.headers.get("x-init-data") ?? "");
   // 🧪 Faqat kompyuterdagi sinov: konsolda chiqqan maxfiy kalit bilan brauzerda ochish (bulutda bu kalit yo'q)
   const devKey = (env as any).MINIAPP_DEV_KEY as string | undefined;
@@ -1035,14 +1104,30 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/fbs/split/create":
         return json(await fbsApi(env, v, url.pathname.slice(8), q, body));
       case "/api/merko/connect": {
-        if (!(await isOwner(env, v))) return fail("Merko'ga faqat MarketHub egasi ulana oladi", 403);
         const code = String(body.code ?? "").trim();
         if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) return fail("Ulash kodi noto'g'ri", 400);
         const c = await merkoExchange(env, code);
-        await assertSameTenant(env, c.tenantId);
         const { userName: _u, ...conn } = c;
-        await saveMerko(env, conn);
+        await linkMerko(env, v.uid, conn);
         return json({ ok: true, msg: `✅ Merko ulandi: ${c.tenant}`, needWh: !c.wh });
+      }
+      case "/api/merko/linkpend": {
+        const t = String(body.t ?? "");
+        const raw = /^[A-Za-z0-9_-]{16,40}$/.test(t) ? await env.STATE.get(`mkpend:${t}`) : null;
+        if (!raw) return fail("Havola eskirgan. Merko → Ilovalar → MarketHub'ni qayta oching", 400);
+        const p = JSON.parse(raw) as { conn: MerkoConn };
+        await linkMerko(env, v.uid, p.conn);
+        await env.STATE.delete(`mkpend:${t}`);
+        return json({ ok: true, msg: `✅ Merko ulandi: ${p.conn.tenant}`, needWh: !p.conn.wh });
+      }
+      case "/api/webpw": {
+        if (body.drop) {
+          await dropWebPassword(env, v.uid);
+          return json({ ok: true, msg: "Saytga kirish paroli o'chirildi" });
+        }
+        const phone = (await env.STATE.get(`phone:${v.uid}`)) ?? "";
+        await setWebPassword(env, v.uid, phone, String(body.pw ?? ""), v.user.first_name ?? "");
+        return json({ ok: true, msg: "✅ Parol saqlandi. Endi hub.merko.uz ga telefon raqam va shu parol bilan kirasiz" });
       }
       case "/api/diag": {
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);

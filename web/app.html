@@ -1655,7 +1655,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (S.me && S.me.needReg) { navEl.style.display = "none"; M.innerHTML = vHelp(); return; }
     navEl.style.display = "";
     renderNav();
-    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, lang: vLang, ui: vUI, match: vMatch, lost: vLost, claim: vClaim, claimv: vClaimView, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
+    var f = { home: vHome, "new": vNew, tasks: vTasks, orders: vOrders, profile: vProfile, webpw: vWebPw, lang: vLang, ui: vUI, match: vMatch, lost: vLost, claim: vClaim, claimv: vClaimView, help: vHelp, shop: vShop, admin: vAdmin, ntf: vNtf, stats: vStats, stock: vStock }[S.tab];
     [].forEach.call(M.querySelectorAll(".hscroll[data-hs]"), function (sc) { HSL[sc.getAttribute("data-hs")] = sc.scrollLeft; });
     M.innerHTML = S.me ? f() : S.err ? '<div class="empty">' + esc(S.err) + '<br><br><button type="button" class="btn dark" data-act="retry">Qayta urinish</button></div>' : '<div class="skel"></div><div class="skel"></div>';
     // Gorizontal qatorlar o'z joyida qoladi; tanlangani ko'rinmay qolgan bo'lsagina suriladi
@@ -2740,6 +2740,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     h += '<div class="col"><div class="lbl">Sozlamalar</div><div class="grp">' +
       '<button type="button" class="row2" data-go="lang"><span class="ic">' + ic("globe") + '</span><span class="grow"><b>Til</b></span><span class="v" data-notr>' + LN[LANG] + "</span>" + ic("chev", 16) + "</button>" +
       '<button type="button" class="row2" data-go="ui"><span class="ic">' + ic("sun") + '</span><span class="grow"><b>Interfeys</b></span><span class="v">' + TN[UI.theme] + "</span>" + ic("chev", 16) + "</button>" +
+      '<button type="button" class="row2" data-go="webpw"><span class="ic">' + ic("user") + '</span><span class="grow"><b>Saytga kirish paroli</b></span><span class="v">' + (me.webPw ? "O'rnatilgan" : "Yo'q") + "</span>" + ic("chev", 16) + "</button>" +
       "</div></div>";
     if (!me.staff) {
       var s = me.sub;
@@ -2777,6 +2778,19 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     S.shopSel = { mp: mp, id: id || 0 }; S.shopInfo = null; go("shop");
     api("shop?mp=" + mp + "&id=" + (id || 0)).then(function (j) { if (S.shopSel && S.shopSel.mp === mp) { S.shopInfo = j; render(); } })
       .catch(function (e) { S.shopInfo = { err: e.message }; render(); });
+  }
+  function vWebPw() {
+    var me = S.me;
+    var h = '<button type="button" class="chip" data-go="profile" style="align-self:flex-start">← Profil</button>' + header("Saytga kirish paroli", "hub.merko.uz ga kompyuter yoki telefondan Telegram'siz kirish");
+    if (!me.phone) return h + '<div class="card col" style="gap:10px"><b>Avval telefon raqamingizni ulashing</b><small class="muted">Login — telefon raqamingiz bo\'ladi.</small><button type="button" class="btn dark" data-act="phone" style="align-self:flex-start">Telefon raqamni ko\'rsatish</button></div>';
+    h += '<div class="card col" style="gap:12px">' +
+      '<div class="fld"><span>Login</span><b style="font-size:16px">' + esc(me.phone) + '</b><small>Telegram\'dagi raqamingiz</small></div>' +
+      '<label class="fld"><span>' + (me.webPw ? "Yangi parol" : "Parol") + '</span><input class="inp" id="wpw1" type="password" autocomplete="new-password" minlength="6" maxlength="64"><small>Kamida 6 belgi</small></label>' +
+      '<label class="fld"><span>Parolni takrorlang</span><input class="inp" id="wpw2" type="password" autocomplete="new-password" maxlength="64"></label>' +
+      '<button type="button" class="cta" data-act="wpwsave">' + (me.webPw ? "Parolni almashtirish" : "Parolni saqlash") + "</button></div>" +
+      '<div class="card col" style="gap:6px"><b style="font-size:14px">Qanday kiriladi</b><small class="muted" style="line-height:1.5">1) Brauzerda <b>hub.merko.uz</b> ni oching. 2) Telefon raqam va shu parolni kiriting. Merko\'dagi «MarketHub» tugmasi ham o\'sha sahifani ochadi — bir marta kirsangiz, Merko biznesingiz avtomatik ulanadi.</small></div>';
+    if (me.webPw) h += '<button type="button" class="btn" data-act="wpwdrop" style="align-self:flex-start;color:var(--red)">Parolni o\'chirish</button>';
+    return h;
   }
   function vLang() {
     return '<button type="button" class="chip" data-go="profile" style="align-self:flex-start">← Profil</button>' + header("Til", "Ilova matnlari shu tilda ko'rsatiladi") +
@@ -3176,6 +3190,16 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       }).catch(function (e) { b.disabled = false; toast(e.message); });
     }
     if (d.act === "retry") { S.err = ""; render(); return loadMe(); }
+    if (d.act === "wpwsave") {
+      var p1 = document.getElementById("wpw1").value, p2 = document.getElementById("wpw2").value;
+      if (p1.length < 6) return toast("Parol kamida 6 belgi bo'lsin");
+      if (p1 !== p2) return toast("Parollar bir xil emas");
+      b.disabled = true;
+      return api("webpw", { pw: p1 }).then(function (j) { haptic("success"); toast(j.msg); S.me.webPw = true; go("profile"); }).catch(function (e) { b.disabled = false; toast(e.message); });
+    }
+    if (d.act === "wpwdrop") return confirmBox("Saytga parol bilan kirish o'chiriladi. Telegram orqali kirish ishlayveradi.", { title: "Parolni o'chirish", ok: "O'chirish" }).then(function (ok) {
+      if (ok) api("webpw", { drop: 1 }).then(function (j) { toast(j.msg); S.me.webPw = false; go("profile"); }).catch(function (e) { toast(e.message); });
+    });
     if (d.act === "reload") { S.orders = null; render(); return loadOrders(true); }
     if (d.act === "watch") {
       S.nw.busy = true; render();
@@ -3191,17 +3215,49 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   });
 
   var WEB = !initData && !DEV; // brauzerda (hub.merko.uz) — Merko orqali kirilgan sessiya bilan
+  var LINK = (new URLSearchParams(location.search).get("link") || "").replace(/[^A-Za-z0-9_-]/g, "");
   function webLogin() {
-    M.innerHTML = '<div class="card col" style="gap:12px;margin-top:14vh;text-align:center;align-items:center;padding:28px 20px"><img src="' + MH_LOGO + '" alt="" style="width:88px;height:88px;border-radius:24px"><b style="font-size:22px">MarketHub</b>' +
-      '<span class="muted">Uzum, Ozon va WB do\'konlaringizni boshqarish. Kirish uchun Merko\'dan oching.</span>' +
-      '<a class="cta" href="https://app.merko.uz/settings/integrations" style="text-decoration:none;display:flex;align-items:center;justify-content:center">Merko orqali kirish</a>' +
-      '<small class="muted">Telegram\'da: @markethub_uz_bot</small></div>';
+    var bot = "https://t.me/markethub_uz_bot" + (LINK ? "?startapp=mkl_" + LINK : "");
+    M.innerHTML = '<form class="card col" id="wlf" style="gap:12px;margin:10vh auto 0;max-width:400px;padding:26px 20px" autocomplete="on">' +
+      '<div class="col" style="align-items:center;gap:8px;text-align:center"><img src="' + MH_LOGO + '" alt="" style="width:72px;height:72px;border-radius:20px"><b style="font-size:22px">MarketHub</b>' +
+      '<span class="muted" id="wlnote">' + (LINK ? "Merko biznesingizni ulash uchun MarketHub hisobingizga kiring" : "Uzum, Ozon va WB — bitta ilovada") + "</span></div>" +
+      '<label class="fld"><span>Telefon raqam</span><input class="inp" id="wlph" type="tel" inputmode="tel" autocomplete="username" placeholder="+998 90 123 45 67" required></label>' +
+      '<label class="fld"><span>Parol</span><input class="inp" id="wlpw" type="password" autocomplete="current-password" required></label>' +
+      '<div id="wlerr" role="alert" style="color:var(--red);font-size:13.5px;min-height:0"></div>' +
+      '<button type="submit" class="cta" id="wlbtn">Kirish</button>' +
+      '<small class="muted" style="text-align:center;line-height:1.45">Parolni Telegram botda o\'rnatasiz: Profil → «Saytga kirish paroli»</small>' +
+      '<a class="btn" href="' + bot + '" target="_blank" rel="noopener" style="text-decoration:none;justify-content:center">Hisobingiz yo\'qmi? Telegram botda boshlang</a>' +
+      (LINK ? "" : '<a class="btn" href="https://app.merko.uz/settings/integrations" style="text-decoration:none;justify-content:center">Merko orqali kirish</a>') +
+      "</form>";
     document.getElementById("nav").style.display = "none";
+    if (LINK) fetch("/api/web/pend?t=" + LINK).then(function (r) { return r.json(); }).then(function (j) {
+      var n = document.getElementById("wlnote");
+      if (n) n.textContent = j.ok ? "«" + j.tenant + "» Merko biznesini ulash uchun MarketHub hisobingizga kiring" : "Havola eskirgan — Merko'dan qayta oching yoki shunchaki kiring";
+    }).catch(function () {});
+    document.getElementById("wlf").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var b = document.getElementById("wlbtn"), er = document.getElementById("wlerr");
+      b.disabled = true; b.textContent = "Tekshirilmoqda…"; er.textContent = "";
+      fetch("/api/web/login", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin",
+        body: JSON.stringify({ phone: document.getElementById("wlph").value, pw: document.getElementById("wlpw").value, link: LINK || undefined }) })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.ok) throw new Error(j.error || "Xato");
+          try { if (j.msg) sessionStorage.setItem("mh:msg", j.msg); } catch (e) {}
+          location.replace("/app");
+        }).catch(function (e) { er.textContent = e.message; b.disabled = false; b.textContent = "Kirish"; });
+    });
   }
   renderNav();
   loadMe().then(function () {
     if (!S.me || S.me.needReg) return;
     var sp = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || "";
+    try { var pm = sessionStorage.getItem("mh:msg"); if (pm) { sessionStorage.removeItem("mh:msg"); setTimeout(function () { toast(pm); }, 400); } } catch (e) {}
+    var lk = sp.indexOf("mkl_") === 0 ? sp.slice(4) : WEB ? LINK : "";
+    if (lk && !sessionStorage.getItem("mkl:" + lk)) {
+      try { sessionStorage.setItem("mkl:" + lk, "1"); } catch (e) {}
+      if (WEB) history.replaceState(null, "", "/app");
+      api("merko/linkpend", { t: lk }).then(function (j) { haptic("success"); toast(j.msg); }).catch(function (e) { toast(e.message); });
+    }
     if (sp.indexOf("merko_") === 0 && !sessionStorage.getItem("mk:" + sp)) {
       try { sessionStorage.setItem("mk:" + sp, "1"); } catch (e) {}
       api("merko/connect", { code: sp.slice(6) }).then(function (j) {
