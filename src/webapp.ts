@@ -18,7 +18,7 @@ import { svcAccId, uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvo
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbBoxSticker, wbHandoverSupply } from "./orders";
-import { wbMerge } from "./wb";
+import { wbMerge, wbPrices, wbPriceTask, wbRaisePrices } from "./wb";
 import { ozonMoney, uzumMoney, wbMoney, type MpMoney } from "./finance";
 import { ozonEnabled } from "./ozon";
 import { stockApi } from "./stockweb";
@@ -982,6 +982,14 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sc = await reserve(env, body.kind === "r" ? "r" : "f", shop, Number(body.inv), Number(body.from), Number(body.to));
         const ok = /Band qilindi|qabul qildi/.test(sc.text);
         return json({ ok, msg: plain(sc.text), error: ok ? undefined : plain(sc.text) });
+      }
+      case "/api/wbprice": {
+        if (!(await isOwner(env, v))) throw new Error("Faqat egasi uchun");
+        const list = await wbPrices(env);
+        if (body?.task) return json({ ok: true, task: await wbPriceTask(env, Number(body.task)) });
+        if (!body?.apply) return json({ ok: true, list });
+        const r = await wbRaisePrices(env, list, Number(body.pct ?? 0));
+        return json({ ok: true, ...r });
       }
       case "/api/finance":
         return json({ ok: true, ...(await financeFor(env, v, q.get("raw") === "1", q.get("force") === "1")) });

@@ -244,3 +244,35 @@ export async function wbHandover(env: Env, supplyId: string, orderIds: string[] 
   }
   return { boxes };
 }
+
+/* ---------- Narxlar (discounts-prices-api) ---------- */
+const PRICES = "https://discounts-prices-api.wildberries.ru";
+async function wbp<T = any>(env: Env, path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(PRICES + path, { ...init, headers: { Authorization: env.WB_API_TOKEN ?? "", "content-type": "application/json", ...(init.headers ?? {}) } });
+  const t = await res.text();
+  if (!res.ok) throw new Error(`WB narx ${res.status}: ${t.slice(0, 300)}`);
+  return (t ? JSON.parse(t) : {}) as T;
+}
+export interface WbPrice { nmID: number; vendorCode: string; price: number; discount: number; final: number }
+export async function wbPrices(env: Env): Promise<WbPrice[]> {
+  const out: WbPrice[] = [];
+  for (let off = 0; off < 5000; off += 1000) {
+    const r: any = await wbp(env, `/api/v2/list/goods/filter?limit=1000&offset=${off}`);
+    const L: any[] = r?.data?.listGoods ?? [];
+    for (const g of L) {
+      const s = g.sizes?.[0] ?? {};
+      out.push({ nmID: g.nmID, vendorCode: g.vendorCode, price: Number(s.price ?? 0), discount: Number(g.discount ?? 0), final: Number(s.discountedPrice ?? 0) });
+    }
+    if (L.length < 1000) break;
+  }
+  return out;
+}
+/** Narxni foizga oshirish (chegirma o'zgarmaydi) — yuklash vazifasi ID sini qaytaradi */
+export async function wbRaisePrices(env: Env, items: WbPrice[], pct: number): Promise<{ id?: number; data: { nmID: number; price: number; discount: number }[] }> {
+  const data = items.filter((x) => x.price > 0).map((x) => ({ nmID: x.nmID, price: Math.round(x.price * (1 + pct / 100)), discount: x.discount }));
+  const r: any = await wbp(env, "/api/v2/upload/task", { method: "POST", body: JSON.stringify({ data }) });
+  return { id: r?.data?.id, data };
+}
+export async function wbPriceTask(env: Env, id: number): Promise<any> {
+  return wbp(env, `/api/v2/history/tasks?uploadID=${id}`).catch((e) => ({ err: String((e as Error).message) }));
+}
