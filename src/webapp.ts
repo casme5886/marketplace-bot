@@ -14,7 +14,7 @@ import { fmtPhone } from "./phonelogin";
 import { tzOffset } from "./format";
 import * as CL from "./clients";
 import { MFO_BANK } from "./mfo";
-import { svcAccId, uzumAccounts, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
+import { svcAccId, uzumAccounts, uzumShopsFresh, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
 import { fbsRoot, fbsWatchStop, fbsWatchToggle, fbsWebCreate, fbsWebDays, fbsWebPoints, fbsWebSlots, fbsWebSplitCreate, fbsWebSplitPlan, fbsWebState, fbsWebWatch, sendFbsLabels, skuLine } from "./uzumfbs";
 import { bulkHandover, doAction, makeLabel, pendingOrders, wbBoxSticker, wbHandoverSupply } from "./orders";
@@ -982,6 +982,26 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sc = await reserve(env, body.kind === "r" ? "r" : "f", shop, Number(body.inv), Number(body.from), Number(body.to));
         const ok = /Band qilindi|qabul qildi/.test(sc.text);
         return json({ ok, msg: plain(sc.text), error: ok ? undefined : plain(sc.text) });
+      }
+      case "/api/owner/tool": {
+        // Faqat egasi: WB API va Uzum (faqat GET) bilan ishlash — kartochka ko'chirish kabi bir martalik ishlar uchun
+        if (!(await isOwner(env, v))) throw new Error("Faqat egasi uchun");
+        if (body.op === "shops") {
+          const out: Json[] = [];
+          for (const a of await uzumAccounts(env)) for (const s2 of await uzumShopsFresh(env, a.id).catch(() => [])) out.push({ acc: a.id, id: s2.id, name: s2.name });
+          return json({ ok: true, out });
+        }
+        if (body.op === "uzum") {
+          if (!/^\/seller\//.test(String(body.path))) throw new Error("path");
+          return json({ ok: true, out: await uzumGet(env, String(body.acc), String(body.path)) });
+        }
+        if (body.op === "wb") {
+          const u = new URL(String(body.url));
+          if (!/\.wildberries\.ru$/.test(u.hostname)) throw new Error("host");
+          const res = await fetch(u.toString(), { method: body.method ?? "GET", headers: { Authorization: env.WB_API_TOKEN ?? "", "content-type": "application/json" }, body: body.body !== undefined ? JSON.stringify(body.body) : undefined });
+          return json({ ok: true, status: res.status, out: await res.text().then((t) => { try { return JSON.parse(t); } catch { return t.slice(0, 2000); } }) });
+        }
+        throw new Error("op");
       }
       case "/api/wbprice": {
         if (!(await isOwner(env, v))) throw new Error("Faqat egasi uchun");
