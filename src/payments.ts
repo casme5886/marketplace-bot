@@ -28,7 +28,7 @@ export async function payReady(env: Env) {
 export async function payOptions(env: Env, uid?: number) {
   const full = await priceUzs(env);
   const perk = uid ? await merkoPerk(env, uid) : null;
-  const base = perk && perk.off < 1 ? Math.round((full * (1 - perk.off)) / 1000) * 1000 : full;
+  const base = perk && perk.off < 1 ? Math.floor((full * (1 - perk.off)) / 1000) * 1000 : full;
   return Object.entries(PACKS).map(([k, v]) => ({ id: k, months: v.months, sum: Math.round((base * v.months * (1 - v.off)) / 100) * 100, off: v.off, merko: perk?.plan ?? null, full: full * v.months }));
 }
 
