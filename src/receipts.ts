@@ -55,7 +55,7 @@ export async function submitReceipt(env: Env, uid: number, months: number, dataU
   if (m[2].length > MAX_IMG) throw new Error("Surat juda katta");
   const l = await list(env);
   if (l.filter((r) => r.uid === uid && r.status === "pending").length >= 2) throw new Error("Oldingi chekingiz hali ko'rib chiqilmoqda");
-  const opt = (await payOptions(env)).find((x) => x.months === months) ?? { months: 1, sum: await priceUzs(env) };
+  const opt = (await payOptions(env, uid)).find((x) => x.months === months) ?? { months: 1, sum: await priceUzs(env) };
   const r: Receipt = { id: crypto.randomUUID().slice(0, 8), uid, name: c.name, months: opt.months, sum: opt.sum, t: Date.now(), status: "pending" };
   await env.STATE.put(`rcpt:img:${r.id}`, JSON.stringify({ mime: m[1], data: m[2] }), { expirationTtl: 90 * 86400 });
   l.unshift(r);

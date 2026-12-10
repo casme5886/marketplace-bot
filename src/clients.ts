@@ -313,12 +313,24 @@ export async function clientWatchesScreen(env: Env, uid: number): Promise<CScree
 }
 
 export async function subScreen(env: Env, uid: number, note = ""): Promise<CScreen> {
+  // Merko mijozi: Pro (yoki Merko sinovi) — obuna bepul ochiladi; Start/Biznes — chegirma
+  const { merkoPerk, ensureFreePerk } = await import("./merkoperk");
+  const perk = await merkoPerk(env, uid);
+  if (perk && perk.off >= 1) {
+    await ensureFreePerk(env, uid, perk);
+    if (subActive(await getClient(env, uid)))
+      return { text: `🎁 Siz Merko <b>${escapeHtml(perk.plan)}</b> mijozisiz — MarketHub siz uchun <b>bepul</b>. Obuna faol ✅`, reply_markup: { inline_keyboard: [[{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] } };
+  }
   const c = await getClient(env, uid);
   const s = await svcSettings(env);
   const L = ["💳 <b>Obuna</b>", ""];
-  if (note) L.push(note, "");
+  if (note && !(perk && perk.off >= 1)) L.push(note, "");
   L.push(subLine(c));
-  if (s.price) L.push(`💰 Narx: <b>${escapeHtml(s.price)}</b>`);
+  if (perk) {
+    const { payOptions } = await import("./payments");
+    const o = (await payOptions(env, uid))[0];
+    L.push(`🎁 Merko <b>${escapeHtml(perk.plan)}</b> mijozi chegirmasi: −${Math.round(perk.off * 100)}%` + (o ? ` → <b>${o.sum.toLocaleString("ru-RU")} so'm/oy</b>` : ""));
+  } else if (s.price) L.push(`💰 Narx: <b>${escapeHtml(s.price)}</b>`);
   L.push("", `To'lov uchun admin bilan bog'laning${s.contact ? `: ${escapeHtml(s.contact)}` : ""}.`, "To'lagach «✅ To'lov qildim» tugmasini bosing — admin tasdiqlashi bilan obuna uzayadi.");
   return {
     text: L.join("\n"),

@@ -2749,11 +2749,13 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       h += '<div class="hero" style="background:var(--acc);gap:8px"><div style="font-size:13px;font-weight:600;opacity:.85">Obuna</div><div class="t" style="font-size:22px">' +
         (s.trial ? "Bepul sinov · " + until + " gacha" : s.active ? until + " gacha" : "Obuna tugagan") + "</div>" +
         (s.trial ? '<small style="opacity:.9">3 kunlik sinovdan keyin — oylik obuna</small>' : "") +
-        (s.price ? '<div style="font-size:13px;opacity:.9">Narx: ' + esc(s.price) + "</div>" : "") +
-        (s.pay ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + s.pay.map(function (o) {
-          return '<button type="button" class="btn white" data-pay="' + o.id + '">' + o.months + " oy · " + money(o.sum) + (o.off ? " (−" + Math.round(o.off * 100) + "%)" : "") + "</button>";
+        (s.merko && s.merko.off >= 1 ? '<div style="font-size:13px;background:rgba(255,255,255,.18);border-radius:12px;padding:8px 10px">🎁 Merko ' + esc(s.merko.plan) + " mijozisiz — MarketHub siz uchun <b>bepul</b></div>" :
+          s.merko ? '<div style="font-size:13px;background:rgba(255,255,255,.18);border-radius:12px;padding:8px 10px">🎁 Merko ' + esc(s.merko.plan) + " mijozi chegirmasi: −" + Math.round(s.merko.off * 100) + "%</div>" :
+          s.price ? '<div style="font-size:13px;opacity:.9">Narx: ' + esc(s.price) + "</div>" : "") +
+        (s.merko && s.merko.off >= 1 ? "" : s.pay ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + s.pay.map(function (o) {
+          return '<button type="button" class="btn white" data-pay="' + o.id + '">' + o.months + " oy · " + (o.merko && o.full > o.sum ? '<s style="opacity:.55;font-weight:500">' + money(o.full) + "</s> " : "") + money(o.sum) + (o.off ? " (−" + Math.round(o.off * 100) + "%)" : "") + "</button>";
         }).join("") + "</div>" : !s.card.card ? '<button type="button" class="btn white" style="align-self:flex-start" data-act="open" data-s="paid">To\'lov qildim</button>' : "") + "</div>";
-      if (s.card.card) h += cardPayBlock(s);
+      if (s.card.card && !(s.merko && s.merko.off >= 1)) h += cardPayBlock(s);
     }
     h += '<div class="col"><div class="lbl">Ulangan do\'konlar</div><div class="card" style="padding:0">' +
       (me.shops.length ? me.shops.map(function (s) {

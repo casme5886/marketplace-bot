@@ -32,6 +32,7 @@ import { bookings } from "./booklog";
 import { getStats, periodRange, type PeriodKey } from "./stats";
 import { notifications } from "./notify";
 import { createPayLink, payOptions, payReady, priceUzs } from "./payments";
+import { merkoPerk, ensureFreePerk } from "./merkoperk";
 import { cardInfo, decideReceipt, receiptImage, receiptsFor, setCard, submitReceipt } from "./receipts";
 
 type Json = Record<string, unknown>;
@@ -768,6 +769,12 @@ async function me(env: Env, v: Viewer): Promise<Json> {
   const ws = await watchList(env, v);
   const bk = await bookings(env, v.shops.map((s) => s.id));
   const m = v.staff ? { oz: ozonEnabled(env), wb: wbEnabled(env) } : await CL.mpCreds(env, v.uid).then((x) => ({ oz: !!x.oz, wb: !!x.wb }));
+  // Merko mijozi: tarifiga qarab chegirma; Pro (yoki Merko sinovi) — obuna bepul ochiq
+  const perk = v.staff ? null : await merkoPerk(env, v.uid);
+  if (perk && perk.off >= 1) {
+    await ensureFreePerk(env, v.uid, perk);
+    v.client = await CL.getClient(env, v.uid);
+  }
   const c = v.client;
   // Ilova faqat botda ro'yxatdan o'tganlarga (do'kon yoki Ozon/WB ulangan)
   if (!(await registered(env, v))) {
@@ -787,7 +794,7 @@ async function me(env: Env, v: Viewer): Promise<Json> {
     shops: v.shops.map((s) => ({ id: s.id, name: s.name })),
     sub: v.staff
       ? { staff: true }
-      : { card: await cardInfo(env), opts: (await priceUzs(env)) ? await payOptions(env) : [], receipts: (await receiptsFor(env, v.uid)).map((r) => ({ id: r.id, sum: r.sum, months: r.months, t: r.t, status: r.status })), free: false, trial: CL.inTrial(c), until: c?.sub ?? 0, active: CL.subActive(c), price: svc.price, contact: svc.contact, pay: (await payReady(env)) ? await payOptions(env) : null },
+      : { card: await cardInfo(env), opts: (await priceUzs(env)) ? await payOptions(env, v.uid) : [], merko: perk, receipts: (await receiptsFor(env, v.uid)).map((r) => ({ id: r.id, sum: r.sum, months: r.months, t: r.t, status: r.status })), free: false, trial: CL.inTrial(c), until: c?.sub ?? 0, active: CL.subActive(c), price: svc.price, contact: svc.contact, pay: (await payReady(env)) ? await payOptions(env, v.uid) : null },
     svcPhone: svc.phone,
     lang: await getLang(env, v.uid),
     hidden: v.staff ? JSON.parse((await env.STATE.get(`hidshops:${v.uid}`)) ?? "[]").length : 0,
@@ -921,6 +928,7 @@ async function linkMerko(env: Env, uid: number, conn: MerkoConn): Promise<void> 
     await saveMerko(te, conn);
   }
   if (tid) await env.STATE.put(`mkt:${tid}`, String(uid));
+  await env.STATE.delete(`perk:${uid}`); // Merko tarifi chegirmasini qayta aniqlash
 }
 /** Merko biznesi qaysi MarketHub hisobiga tegishli (bo'lmasa 0) */
 async function merkoOwnerUid(env: Env, tenantId?: string): Promise<number> {

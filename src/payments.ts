@@ -9,6 +9,7 @@ import { tg, escapeHtml } from "./telegram";
 import * as CL from "./clients";
 import { getOwner } from "./auth";
 import { notify } from "./notify";
+import { merkoPerk } from "./merkoperk";
 
 export const MONTH_DAYS = 30;
 const PACKS: Record<string, { months: number; off: number }> = { "1": { months: 1, off: 0 }, "3": { months: 3, off: 0.1 } }; // 3 oy — 10% chegirma
@@ -23,9 +24,12 @@ export async function payReady(env: Env) {
   return !!(env as any).PAYMENT_PROVIDER_TOKEN && (await priceUzs(env)) > 0;
 }
 
-export async function payOptions(env: Env) {
-  const base = await priceUzs(env);
-  return Object.entries(PACKS).map(([k, v]) => ({ id: k, months: v.months, sum: Math.round((base * v.months * (1 - v.off)) / 100) * 100, off: v.off }));
+/** To'lov variantlari. uid berilsa — Merko mijoziga tarifiga qarab chegirma (Start −30%, Biznes −50%). */
+export async function payOptions(env: Env, uid?: number) {
+  const full = await priceUzs(env);
+  const perk = uid ? await merkoPerk(env, uid) : null;
+  const base = perk && perk.off < 1 ? Math.round((full * (1 - perk.off)) / 1000) * 1000 : full;
+  return Object.entries(PACKS).map(([k, v]) => ({ id: k, months: v.months, sum: Math.round((base * v.months * (1 - v.off)) / 100) * 100, off: v.off, merko: perk?.plan ?? null, full: full * v.months }));
 }
 
 /** Mini App uchun to'lov havolasi (Telegram ichida openInvoice bilan ochiladi) */
@@ -34,7 +38,7 @@ export async function createPayLink(env: Env, uid: number, pack: string): Promis
   if (!token) throw new Error("Onlayn to'lov hali ulanmagan — «To'lov qildim» orqali yuboring");
   const c = await CL.getClient(env, uid);
   if (!c) throw new Error("Avval botda ro'yxatdan o'ting");
-  const opt = (await payOptions(env)).find((x) => x.id === pack);
+  const opt = (await payOptions(env, uid)).find((x) => x.id === pack);
   if (!opt || !opt.sum) throw new Error("Narx belgilanmagan");
   const r: any = await tg(env, "createInvoiceLink", {
     title: `MarketHub obuna — ${opt.months} oy`,
