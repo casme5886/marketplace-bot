@@ -1,8 +1,10 @@
 import type { Env } from "./types";
 import { uzumGet, uzumShops } from "./uzum";
+import { wbInTransit } from "./wb";
+import { ozonInTransit } from "./ozon";
 
 /** Moliya: marketpleyslardagi mablag'lar (hisobda / jarayonda / jami) */
-export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; next?: { amount?: number; date?: string }; raw?: unknown }
+export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; next?: { amount?: number; date?: string }; transit?: number; raw?: unknown }
 
 const curName = (c?: string) => (!c || c === "UZS" ? "so'm" : c === "RUB" ? "₽" : c);
 const num = (x: unknown) => (typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" && !isNaN(Number(x)) ? Number(x) : undefined);
@@ -74,7 +76,9 @@ async function wbMoneyFetch(env: Env): Promise<MpMoney> {
   if (!res.ok) return { mp: "wb", ok: false, note: res.status === 401 || res.status === 403 ? "Token'da «Moliya/Balans» huquqi yo'q" : res.status === 429 ? "WB band — 1 daqiqadan keyin yangilang" : `WB xato ${res.status}`, raw: t.slice(0, 300) };
   const j = JSON.parse(t || "{}");
   const cur = num(j.current) ?? 0, fw = num(j.for_withdraw) ?? 0;
-  return { mp: "wb", ok: true, avail: fw, proc: Math.max(0, cur - fw), total: cur, cur: curName(j.currency), raw: j };
+  // Jarayonda = balansdagi hali yechib bo'lmaydigan pul + yo'ldagi (hali sotib olinmagan) buyurtmalar
+  const tr = await wbInTransit(env).catch(() => ({ sum: 0, n: 0 }));
+  return { mp: "wb", ok: true, avail: fw, proc: Math.max(0, cur - fw) + tr.sum, total: cur + tr.sum, transit: tr.n, cur: curName(j.currency), raw: j };
 }
 
 /** Ozon: /v1/finance/balance (mavjud bo'lsa) */
@@ -91,5 +95,8 @@ export async function ozonMoney(env: Env): Promise<MpMoney> {
   const j = JSON.parse(t || "{}");
   const tot = j?.total ?? j?.result ?? j;
   const end = num(tot?.closing_balance?.value) ?? num(tot?.closing_balance) ?? num(tot?.balance);
-  return end !== undefined ? { mp: "ozon", ok: true, total: end, cur: curName(tot?.closing_balance?.currency_code), note: "Joriy balans", raw: j } : { mp: "ozon", ok: false, note: "Format noma'lum", raw: j };
+  if (end === undefined) return { mp: "ozon", ok: false, note: "Format noma'lum", raw: j };
+  // Hisobda = joriy balans (Ozon jadval bo'yicha o'zi o'tkazadi); jarayonda = yo'ldagi jo'natmalar
+  const tr = await ozonInTransit(env).catch(() => ({ sum: 0, n: 0 }));
+  return { mp: "ozon", ok: true, avail: end, proc: tr.sum, total: end + tr.sum, transit: tr.n, cur: curName(tot?.closing_balance?.currency_code), note: "Joriy balans", raw: j };
 }

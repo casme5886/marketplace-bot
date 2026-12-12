@@ -236,3 +236,16 @@ export async function ozonCancel(env: Env, postingNumber: string, reasonId: numb
     cancel_reason_message: reasonId === 402 ? "Sotuvchi tomonidan bekor qilindi" : "",
   });
 }
+
+/** Moliya uchun: yo'ldagi (hali yetkazilmagan, balansga tushmagan) FBS jo'natmalar summasi */
+export async function ozonInTransit(env: Env): Promise<{ sum: number; n: number }> {
+  const live = new Set(["awaiting_packaging", "awaiting_deliver", "driver_pickup", "delivering", "arbitration", "client_arbitration", "sent_by_seller"]);
+  const ps = await ozonPostingsRange(env, new Date(Date.now() - 60 * 86400e3), new Date());
+  let sum = 0, n = 0;
+  for (const p of ps) {
+    if (!live.has(String(p.status))) continue;
+    sum += toOrder(p).price;
+    n++;
+  }
+  return { sum: Math.round(sum * 100) / 100, n };
+}

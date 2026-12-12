@@ -96,6 +96,38 @@ export async function wbActive(env: Env): Promise<Order[]> {
   return out;
 }
 
+/**
+ * Moliya uchun: yo'ldagi FBS buyurtmalar summasi — yig'ilmoqda, topshirilgan, saralangan,
+ * punktda xaridorni kutayotgan (hali sotib olinmagan, balansga tushmagan).
+ */
+export async function wbInTransit(env: Env): Promise<{ sum: number; n: number }> {
+  const dateFrom = Math.floor(Date.now() / 1000) - 30 * 86400;
+  const all: any[] = [];
+  let next = 0;
+  for (let i = 0; i < 10; i++) {
+    const r = await wb(env, `/api/v3/orders?limit=1000&next=${next}&dateFrom=${dateFrom}`);
+    const list: any[] = r.orders ?? [];
+    all.push(...list);
+    if (list.length < 1000 || !r.next) break;
+    next = r.next;
+  }
+  let sum = 0, n = 0;
+  const live = new Set(["waiting", "sorted", "ready_for_pickup", "postponed_delivery", "accepted_by_carrier", "sent_to_carrier"]);
+  for (let i = 0; i < all.length; i += 1000) {
+    const r = await wb(env, "/api/v3/orders/status", { method: "POST", body: JSON.stringify({ orders: all.slice(i, i + 1000).map((o) => o.id) }) });
+    const byId = new Map(all.map((o) => [Number(o.id), o]));
+    for (const x of r.orders ?? []) {
+      const s = String(x.supplierStatus ?? ""), w = String(x.wbStatus ?? "");
+      if (!(s === "confirm" || (s === "complete" && live.has(w)))) continue;
+      const o = byId.get(Number(x.id));
+      if (!o) continue;
+      sum += toOrder(o).price;
+      n++;
+    }
+  }
+  return { sum: Math.round(sum * 100) / 100, n };
+}
+
 /** "Yig'ishga olish": bugungi postavkaga qo'shadi (new -> confirm) */
 export async function wbShip(env: Env, orderId: string): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);

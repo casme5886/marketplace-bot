@@ -1790,8 +1790,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         var c = x.cur || "so'm";
         tot[c] = (tot[c] || 0) + Number(x.total || 0);
         if (x.avail !== undefined) {
-          h += '<div class="fing"><div><small>Hisobda (yechsa bo\'ladi)</small><b>' + money(x.avail, x.cur) + "</b>" + (x.next && x.next.date ? "<small>" + esc(fmtYmd(x.next.date)) + " to'lanadi</small>" : "") + "</div>" +
-            "<div><small>Jarayonda</small><b>" + money(x.proc, x.cur) + "</b><small>hali yetkazilmagan / yig'ilmoqda</small></div></div>";
+          h += '<div class="fing"><div><small>' + (x.mp === "ozon" ? "Hisobda" : "Hisobda (yechsa bo\'ladi)") + "</small><b>" + money(x.avail, x.cur) + "</b>" + (x.next && x.next.date ? "<small>" + esc(fmtYmd(x.next.date)) + " to'lanadi</small>" : x.mp === "ozon" ? "<small>Ozon jadval bo'yicha o'tkazadi</small>" : "") + "</div>" +
+            "<div><small>Jarayonda</small><b>" + money(x.proc, x.cur) + "</b><small>" + (x.transit ? x.transit + " ta buyurtma yo'lda" + (x.mp === "wb" ? " + yechilmagan balans" : "") : "hali yetkazilmagan / yig'ilmoqda") + "</small></div></div>";
         } else if (x.note) h += '<small class="muted">' + esc(x.note) + "</small>";
       }
       h += "</div>";
