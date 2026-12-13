@@ -31,9 +31,11 @@ export interface Master {
   img?: string;
   /** Merko'dagi mahsulot — bog'langan bo'lsa qoldiq Merko'dan olinadi */
   merko?: { pid: string; name: string };
-  /** Marketda sotilgan, lekin Merko'da hali rasmiylashtirilmagan dona (avto-ayirish o'chiq bo'lsa) */
-  pend?: number;
-  /** Oxirgi aylanishdagi Merko qoldig'i (pend'ni kamaytirish uchun) */
+  /** Band qilinganlar: marketda buyurtma qilingan, Merko'da hali sotilmagan dona (n) va vaqti (t) */
+  res?: { n: number; t: number }[];
+  /** 3 kun ichida Merko'da rasmiylashtirilmagan (band qilish bekor qilingan) dona — eslatma uchun */
+  late?: number;
+  /** Oxirgi aylanishdagi Merko qoldig'i */
   mq?: number;
 }
 interface Conf {
@@ -436,28 +438,60 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
         const d = l.qty - last[k];
         if (d < 0) {
           sold += -d;
-          log.push(`🛒 ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} ${d} → Merko`);
+          log.push(`🛒 ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} ${d}` + (conf.autoSale ? " → Merko" : ""));
         } else if (d > 0) back += d;
       }
       let qty = mStock.get(m.merko.pid) ?? 0;
       if (!conf.autoSale) {
-        // Qo'lda rejim: Merko'ga sotuv yozilmaydi. Marketda sotilgan dona «kutilmoqda» (pend) sifatida
-        // marketlardan ushlab turiladi; Merko'da savdo qilinib qoldiq kamayganda — kutilayotgan kamayadi.
+        // Band qilish rejimi: Merko'ga sotuv yozilmaydi, marketdagi buyurtma boshqa marketlarda band turadi.
+        //  • bekor qilinsa (marketda qoldiq qaytsa) — band olib tashlanadi;
+        //  • Merko'da savat orqali sotilsa (Merko qoldig'i kamaysa) — band Merko qoldig'iga o'tadi;
+        //  • 3 kun ichida Merko'da sotilmasa — band bekor bo'ladi va «rasmiylashtirilmagan sotuv» eslatmasi chiqadi.
         const mNow = qty;
-        let pend = m.pend ?? 0;
-        if (m.mq != null && mNow < m.mq) pend = Math.max(0, pend - (m.mq - mNow));
-        if (sold > 0) {
-          pend += sold;
-          log.push(`📝 ${m.name}: Merko'da sotuvni rasmiylashtiring (${sold} ta)`);
+        const now = Date.now();
+        let res = (m.res ?? []).filter((r) => r.n > 0);
+        let late = m.late ?? 0;
+        // Merko'da sotildi — avval eski eslatmalar, keyin eng eski bandlar yopiladi
+        let used = m.mq != null && mNow < m.mq ? m.mq - mNow : 0;
+        const cut = Math.min(late, used);
+        late -= cut;
+        used -= cut;
+        while (used > 0 && res.length) {
+          const t = Math.min(used, res[0].n);
+          res[0].n -= t;
+          used -= t;
+          if (!res[0].n) res.shift();
         }
-        m.pend = pend || undefined;
+        // Bekor qilindi / qaytdi — eng yangi bandlar olib tashlanadi
+        let ret = back;
+        while (ret > 0 && res.length) {
+          const r = res[res.length - 1];
+          const t = Math.min(ret, r.n);
+          r.n -= t;
+          ret -= t;
+          if (!r.n) res.pop();
+        }
+        if (back > 0) log.push(`↩️ ${m.name}: marketda +${back} (bekor/qaytish) — band olib tashlandi`);
+        if (sold > 0) {
+          res.push({ n: sold, t: now });
+          log.push(`🔒 ${m.name}: ${sold} ta band qilindi — Merko'da savat orqali soting`);
+        }
+        // 3 kundan eski bandlar — bekor, eslatmaga o'tadi
+        const expired = res.filter((r) => now - r.t > 3 * 86400e3).reduce((a, r) => a + r.n, 0);
+        if (expired) {
+          res = res.filter((r) => now - r.t <= 3 * 86400e3);
+          late += expired;
+          log.push(`📝 ${m.name}: ${expired} ta sotuv 3 kun ichida Merko'da rasmiylashtirilmadi — band bekor qilindi`);
+        }
+        m.res = res.length ? res : undefined;
+        m.late = late || undefined;
         m.mq = mNow;
-        qty = Math.max(0, mNow - pend);
-        if (back > 0) log.push(`↩️ ${m.name}: marketda +${back} (bekor/qaytish)`);
+        const held = res.reduce((a, r) => a + r.n, 0);
+        qty = Math.max(0, mNow - held);
         const before = m.qty;
         m.qty = qty;
         if (before !== qty) touched.set(m.id, m);
-        const need = opts.force || sold > 0 || before !== qty || m.links.some((k) => last[k] == null || (byK.get(k)?.qty != null && byK.get(k)!.qty !== qty));
+        const need = opts.force || sold > 0 || back > 0 || before !== qty || m.links.some((k) => last[k] == null || (byK.get(k)?.qty != null && byK.get(k)!.qty !== qty));
         if (!need) continue;
         for (const k of m.links) {
           const l = byK.get(k);

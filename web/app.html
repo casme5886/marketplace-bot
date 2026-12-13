@@ -717,11 +717,17 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       h += '<div class="card row" style="gap:12px"><span class="mklogo"><img src="' + MERKO_LOGO + '" alt="Merko"></span><span class="grow"><b>Merko · ' + esc(mk.tenant) + "</b><small>" + (mk.wh ? "Ombor: " + esc(mk.whName || "") : "Ombor tanlanmagan") + "</small></span>" +
         '<button type="button" class="chip sm" data-sk="mwh">Ombor</button><button type="button" class="chip sm" data-sk="moff" aria-label="Merko\'ni uzish">Uzish</button></div>';
       var auto = !!(k.conf && k.conf.autoSale);
-      var pendN = (k.items || []).reduce(function (a, m) { return a + (m.pend || 0); }, 0);
+      var heldN = 0, lateN = [], lateC = 0;
+      (k.items || []).forEach(function (m) {
+        (m.res || []).forEach(function (r) { heldN += r.n; });
+        if (m.late) { lateC += m.late; lateN.push(m.name + " — " + m.late + " ta"); }
+      });
       h += '<div class="card col" style="gap:10px"><div class="row" style="gap:12px"><span class="grow"><b>Marketdagi sotuv</b><small>' +
-        (auto ? "Merko qoldig'idan darhol avtomatik ayiriladi" : "Merko'da savatdan sotilganda kamayadi — shungacha barcha marketlarda band turadi") + "</small></span>" +
-        '<button type="button" class="chip sm' + (auto ? " on" : "") + '" data-sk="asale">' + (auto ? "Avtomatik" : "Qo'lda") + "</button></div>" +
-        (!auto && pendN ? '<div class="warn">📝 ' + pendN + " ta marketdagi sotuv Merko'da hali rasmiylashtirilmagan</div>" : "") + "</div>";
+        (auto ? "Merko qoldig'idan darhol avtomatik ayiriladi" : "Merko'da savat orqali sotguningizcha boshqa marketlarda band turadi. Bekor qilinsa — band olinadi, 3 kunda sotilmasa — bekor bo'ladi") + "</small></span>" +
+        '<button type="button" class="chip sm' + (auto ? " on" : "") + '" data-sk="asale">' + (auto ? "Avtomatik" : "Band qilish") + "</button></div>" +
+        (!auto && heldN ? '<div class="muted" style="font-size:13px">🔒 ' + heldN + " ta tovar band — Merko'da sotilishini kutmoqda</div>" : "") +
+        (!auto && lateC ? '<div class="warn">📝 <b>' + lateC + " ta rasmiylashtirilmagan sotuv</b> — 3 kun ichida Merko'da sotilmadi, band bekor qilindi:<br>" + lateN.slice(0, 8).map(esc).join("<br>") + (lateN.length > 8 ? "<br>…" : "") +
+          '<div style="margin-top:8px"><button type="button" class="chip sm" data-sk="lateok">Ko\'rdim</button></div></div>' : "") + "</div>";
     }
     // 3) Bog'lanish holati — progress
     h += '<div class="card col" style="gap:10px"><b style="font-size:14px">Marketdagi kartochkalar</b>' + ["uz", "oz", "wb"].filter(function (m) { return k.total[m]; }).map(function (m) {
@@ -1659,9 +1665,10 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
     if (d.sk === "asale") {
       var on = !(S.sk && S.sk.conf && S.sk.conf.autoSale);
-      confirmBox(on ? "Marketdagi sotuv Merko qoldig'idan avtomatik ayirilsinmi?" : "Marketdagi sotuv Merko'da qo'lda (savat orqali) rasmiylashtirilsinmi? Shungacha tovar barcha marketlarda band turadi.").then(function (ok) { if (ok) skAct({ act: "autosale", on: on }); });
+      confirmBox(on ? "Marketdagi sotuv Merko qoldig'idan avtomatik ayirilsinmi?" : "Marketdagi buyurtma Merko'da sotilguncha boshqa marketlarda band turilsinmi? Bekor qilinsa band olinadi, 3 kunda sotilmasa bekor bo'ladi.").then(function (ok) { if (ok) skAct({ act: "autosale", on: on }); });
       return true;
     }
+    if (d.sk === "lateok") { skAct({ act: "late_ok" }); return true; }
     if (d.sk === "moff") { confirmBox("Merko ulanishi uzilsinmi? Qoldiq yana MarketHub'da yuritiladi.").then(function (ok) { if (ok) skAct({ act: "merko_off" }); }); return true; }
     if (d.sk === "mwh") { skMerkoWh(); return true; }
     if (d.sk === "mlink" && m) { skMerkoPicker(m); return true; }

@@ -192,10 +192,16 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     case "autosale": {
       // Marketdagi sotuv Merko'ga avtomatik yozilsinmi (yoqilgan) yoki Merko'da qo'lda rasmiylashtirilsinmi (o'chiq)
       conf.autoSale = !!body.on;
-      if (conf.autoSale) for (const m of items) { delete m.pend; delete m.mq; }
+      for (const m of items) { delete m.res; delete m.late; delete m.mq; }
       await saveConf(env, conf);
       await saveItems(env, items);
-      return { ok: true, msg: conf.autoSale ? "Marketdagi sotuv Merko'dan avtomatik ayiriladi" : "Marketdagi sotuv Merko'da qo'lda rasmiylashtiriladi — shungacha marketlarda band turadi" };
+      return { ok: true, msg: conf.autoSale ? "Marketdagi sotuv Merko'dan avtomatik ayiriladi" : "Marketdagi buyurtma Merko'da sotilguncha boshqa marketlarda band turadi (3 kungacha)" };
+    }
+    case "late_ok": {
+      // «Rasmiylashtirilmagan sotuv» eslatmasini yopish
+      for (const m of items) delete m.late;
+      await saveItems(env, items);
+      return { ok: true, msg: "Eslatma yopildi" };
     }
     case "merko_off": {
       await dropMerko(env);
