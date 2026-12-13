@@ -56,49 +56,21 @@ export async function sendWelcome(env: Env, chatId: number) {
 }
 
 /**
- * Kontakt kelganda. Qaytaradi: "ok" — kirdi, "pending" — adminga so'rov ketdi, "denied" — rad.
+ * Kontakt kelganda. Xodim so'rovi YUBORILMAYDI — xodimni faqat asosiy admin raqamini yozib qo'shadi.
+ * Qaytaradi: "ok" — raqam ruxsat etilganlar ro'yxatida, kirdi; "denied" — ro'yxatda yo'q.
  */
-export async function handleContact(env: Env, m: any): Promise<"ok" | "pending" | "denied"> {
-  const chatId: number = m.chat.id;
+export async function handleContact(env: Env, m: any): Promise<"ok" | "denied"> {
   const uid: number = m.from.id;
   const c = m.contact ?? {};
-  if (Number(c.user_id) !== uid) {
-    await sendText(env, chatId, "❌ Faqat <b>o'zingizning</b> raqamingizni ulashing — pastdagi tugmani bosing.", { reply_markup: SHARE_KEYBOARD });
-    return "denied";
-  }
+  if (Number(c.user_id) !== uid) return "denied";
   const phone = normPhone(c.phone_number ?? "");
   await rememberUser(env, m.from);
   await env.STATE.put(`phone:${uid}`, phone);
-
   if ((await allowedPhones(env)).includes(phone)) {
     await env.STATE.put(`auth:${uid}`, new Date().toISOString());
     return "ok";
   }
-
-  const owner = await getOwner(env);
-  if (!owner) {
-    await sendText(env, chatId, "⏳ Asosiy admin hali belgilanmagan. Hozircha /login orqali kiring.", { reply_markup: { remove_keyboard: true } });
-    return "denied";
-  }
-  if (await env.STATE.get(`pending:${uid}`)) {
-    await sendText(env, chatId, "⏳ So'rovingiz adminga yuborilgan, javobni kuting.", { reply_markup: { remove_keyboard: true } });
-    return "pending";
-  }
-  await env.STATE.put(`pending:${uid}`, phone, { expirationTtl: 86400 });
-  await sendText(
-    env,
-    owner,
-    `📱 <b>Xodim sifatida kirish so'rovi</b>\n\n👤 ${escapeHtml(await userName(env, uid))}\n📞 ${fmtPhone(phone)}\n🆔 <code>${uid}</code>\n\n⚠️ Ruxsat bersangiz — u <b>sizning barcha do'kon, buyurtma va statistikangizni</b> ko'radi. Slot xizmati mijozlariga ruxsat bermang (ular uchun kerak emas).\n\nRuxsat beraymi?`,
-    {
-      reply_markup: {
-        inline_keyboard: [[{ text: "✅ Ruxsat berish", callback_data: `ap:${uid}` }, { text: "❌ Rad etish", callback_data: `rj:${uid}` }]],
-      },
-    },
-  );
-  await sendText(env, chatId, "✅ Raqamingiz qabul qilindi. So'rov <b>adminga yuborildi</b> — ruxsat berilishi bilan xabar keladi.", {
-    reply_markup: { remove_keyboard: true },
-  });
-  return "pending";
+  return "denied";
 }
 
 /** Admin javobi: ap (ruxsat) yoki rj (rad) */

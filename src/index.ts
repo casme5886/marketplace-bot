@@ -1,6 +1,6 @@
 import { bt, getLang, hasLang, LANG_NAME, LANGS, setLang, type Lang } from "./i18n";
 import type { Env, Marketplace } from "./types";
-import { allowedPhones, decideRequest, disallowPhone, fmtPhone, handleContact, normPhone, sendWelcome, allowPhone } from "./phonelogin";
+import { allowedPhones, decideRequest, disallowPhone, fmtPhone, handleContact, normPhone, allowPhone } from "./phonelogin";
 import { getOwner, handleLoginInput, isAuthorized, isOwner, logout, rememberUser, safeEqual, setOwner, startLogin, userName } from "./auth";
 import { escapeHtml, sendText, tg } from "./telegram";
 import { wbTodaySupply } from "./wb";
@@ -560,12 +560,17 @@ async function handleMessage(env: Env, m: any) {
       return;
     }
     if (await isAuthorized(env, userId)) return showMenu(env, chatId);
-    const r = await handleContact(env, m);
-    if (r === "ok") {
-      await sendText(env, chatId, "✅ Xush kelibsiz! Raqamingiz tasdiqlandi.", { reply_markup: REPLY_KEYBOARD });
-      return showMenu(env, chatId);
+    // Raqam ulashish endi xodim so'rovi yubormaydi — xodimni faqat asosiy admin raqamini yozib qo'shadi.
+    // Ruxsat berilgan raqam bo'lsa — kiritamiz, aks holda faqat raqamni saqlab, mijoz menyusini ko'rsatamiz.
+    if (Number(m.contact.user_id) === userId) {
+      const r = await handleContact(env, m);
+      if (r === "ok") {
+        await sendText(env, chatId, "✅ Xush kelibsiz! Raqamingiz tasdiqlandi.", { reply_markup: REPLY_KEYBOARD });
+        return showMenu(env, chatId);
+      }
     }
-    return;
+    await sendText(env, chatId, "✅", { reply_markup: { remove_keyboard: true } }).catch(() => {});
+    return startFlow(env, chatId, userId);
   }
 
   if (text === "/login" || text === "/start") {
@@ -964,10 +969,7 @@ async function clientCallback(env: Env, q: any, staff: boolean): Promise<any> {
         if (act === "stop") return show(await CL.stopSub(env, Number(p[2])));
         if (act === "del") return show(await CL.deleteClient(env, Number(p[2])));
       }
-      if (act === "staff") {
-        await answer();
-        return sendWelcome(env, chatId);
-      }
+      if (act === "staff") return answer();
       if (act === "con") return show(await CL.connectScreen(env, chatId, messageId));
       if (act === "mp") {
         await env.STATE.delete(`clmpw:${chatId}`);
