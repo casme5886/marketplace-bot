@@ -2,7 +2,7 @@
  * ☁️ Cloudflare rejimi: butun bot bitta Durable Object ichida ishlaydi.
  *  - Ma'lumotlar DO'ning SQLite xotirasida (bepul tarifda KV yozish limiti 1000/kun — bizga kam).
  *  - Alarm har 10 soniyada: FBO/qaytarish va FBS avto bron tekshiruvlari.
- *  - Har daqiqada: Ozon/WB buyurtmalari, Uzum FBS yangi buyurtmalar, eslatmalar; 30 daqiqada — qoldiq; 09:00 — hisobot.
+ *  - Har daqiqada: Ozon/WB buyurtmalari, Uzum FBS yangi buyurtmalar, eslatmalar; 30 daqiqada — qoldiq; 00:00 — kunlik hisobot.
  */
 import type { Env } from "./types";
 import { handleUpdate, syncCommands } from "./index";
@@ -154,10 +154,10 @@ export class BotDO {
         }
         // Dushanba 10:00 — yo'qolgan tovarlarni haftalik avtomatik tekshirish (fonda)
         if (on) await weeklyLost(env).catch(log("lost weekly:"));
-        // 09:00 (Toshkent) — kunlik hisobot
+        // 00:00 (Toshkent) — kunlik hisobot (tugagan kun bo'yicha)
         const t = new Date(Date.now() + 5 * 3600e3);
         const day = t.toISOString().slice(0, 10);
-        if (t.getUTCHours() === 9 && (await this.kv.get("report:day")) !== day) {
+        if (t.getUTCHours() === 0 && (await this.kv.get("report:day")) !== day) {
           await this.kv.put("report:day", day);
           await sendDailyReport(env).catch(log("hisobot xato:"));
         }

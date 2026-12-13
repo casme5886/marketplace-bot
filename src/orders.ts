@@ -4,7 +4,7 @@ import { listAuthorizedChats } from "./auth";
 import { escapeHtml, sendDocument, sendText, tg, TgError } from "./telegram";
 import { fmtMoney, fmtTime, itemsLine, MP_ICON, MP_NAME, orderText, statusUz, widgetData } from "./format";
 import { ORDER_WIDGET_HTML } from "./widget";
-import { getStats, yesterdayReport } from "./stats";
+import { getStats, periodRange, uzumDaySales, yesterdayReport } from "./stats";
 import { ozonActPdf, ozonCancel, ozonEnabled, ozonGet, ozonHandover, ozonLabel, ozonShip, ozonUnfulfilled } from "./ozon";
 import { wbCancel, wbEnabled, wbLabel, wbLabels, wbNew, wbActive, wbShip, wbSupplyQr, wbTodaySupply, wbHandover, wbBoxes } from "./wb";
 import { cancelConfirmKeyboard, cancelReasonKeyboard, cardKeyboard, cardText, handConfirmKeyboard, stageOf } from "./card";
@@ -195,8 +195,8 @@ function summaryText(env: Env, pending: Order[], fresh: Set<string>): string {
 
 /**
  * Yangi buyurtmalar uchun bitta jamlangan xabar.
- * Yangi buyurtma kelsa — eski xabar o'chiriladi va yig'ishga olinmagan barcha buyurtmalar bilan yangisi yuboriladi.
- * Buyurtma yig'ishga olinsa — mavjud xabar tahrirlanadi.
+ * Yangi buyurtma kelsa yoki yig'ishga olinsa — mavjud xabar tahrirlanadi.
+ * Hammasi yig'ishga olingach, keyingi yangi buyurtma uchun yangi xabar ochiladi.
  */
 async function syncNewSummary(env: Env, chats: number[], pending: Order[], fresh: Set<string>) {
   pending.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -212,9 +212,19 @@ async function syncNewSummary(env: Env, chats: number[], pending: Order[], fresh
   for (const chatId of chats) {
     const old = prev.msgs?.[String(chatId)];
     try {
-      if (fresh.size || !old) {
+      let editFailed = false;
+      if (old) {
+        // Yangi buyurtma kelsa ham — mavjud xabarni tahrirlaymiz (yangi xabar yubormaymiz)
+        await tg(env, "editMessageText", { chat_id: chatId, message_id: old, text, parse_mode: "HTML", reply_markup: pending.length ? kb : undefined }).catch((e) => {
+          if (!(e instanceof TgError && /not modified/i.test(e.description))) editFailed = true;
+        });
+        if (!editFailed) {
+          msgs[String(chatId)] = old;
+          continue;
+        }
+      }
+      {
         if (!pending.length) continue;
-        if (old) await tg(env, "deleteMessage", { chat_id: chatId, message_id: old }).catch(() => {});
         // Eski usulda yuborilgan alohida kartochkalarni ham olib tashlaymiz
         for (const o of pending) {
           const so = await loadOrder(env, o.mp, o.id);
@@ -226,11 +236,6 @@ async function syncNewSummary(env: Env, chats: number[], pending: Order[], fresh
         }
         const m = await sendText(env, chatId, text, { reply_markup: kb });
         msgs[String(chatId)] = m.message_id;
-      } else {
-        await tg(env, "editMessageText", { chat_id: chatId, message_id: old, text, parse_mode: "HTML", reply_markup: pending.length ? kb : undefined }).catch((e) => {
-          if (!(e instanceof TgError && /not modified/i.test(e.description))) throw e;
-        });
-        msgs[String(chatId)] = old;
       }
     } catch (e) {
       console.log("summary", chatId, (e as Error).message);
@@ -360,13 +365,14 @@ export async function pendingSummary(env: Env): Promise<string> {
 
 /** Kunlik hisobot: kechagi natijalar + hozir kutilayotgan ishlar */
 export async function dailyReport(env: Env): Promise<string> {
-  const [st, pend] = await Promise.all([getStats(env, "yd"), pendingOrders(env)]);
-  const lines = [yesterdayReport(env, st)];
+  const r = periodRange(env, "yd");
+  const [st, pend, uz] = await Promise.all([getStats(env, "yd"), pendingOrders(env), uzumDaySales(env, r.from, r.to).catch(() => undefined)]);
+  const lines = [yesterdayReport(env, st, uz)];
   const now = Date.now();
   const all = pend.all;
   const late = all.filter((o) => o.deadline && new Date(o.deadline).getTime() < now).length;
   const next = all.find((o) => o.deadline && new Date(o.deadline).getTime() >= now);
-  lines.push("", `<b>📦 Bugun jo'natish kerak:</b> ${all.length} ta` + (late ? ` · 🚨 kechikkan: <b>${late}</b>` : ""));
+  lines.push("", `<b>📦 Ozon/WB jo'natish kutilmoqda:</b> ${all.length} ta` + (late ? ` · 🚨 kechikkan: <b>${late}</b>` : ""));
   if (next) lines.push(`⏰ Eng yaqin muddat: ${fmtTime(env, next.deadline)}`);
   return lines.join("\n");
 }

@@ -7,6 +7,7 @@ import { escapeHtml } from "./telegram";
 import { fmtTime, MP_ICON, MP_NAME, tzOffset } from "./format";
 import { ozonEnabled, ozonMoney, ozonPostingsRange, ozonReturns, ozonStatusUz } from "./ozon";
 import { wbEnabled } from "./wb";
+import { uzumAccounts, uzumEnabled, uzumGet, uzumShops } from "./uzum";
 
 /* ---------- Ma'lumot turlari ---------- */
 
@@ -498,17 +499,70 @@ export function topScreen(env: Env, p: PeriodKey, kind: "st" | "sc", s: Stats): 
 }
 
 /** Kunlik hisobot (09:00): kechagi natijalar */
-export function yesterdayReport(env: Env, s: Stats): string {
+/** Uzum: [from, to) oralig'idagi sotuvlar (FBO + FBS), do'konlar bo'yicha. Bekor qilinganlar hisobga olinmaydi. */
+export async function uzumDaySales(env: Env, from: number, to: number): Promise<{ shops: { name: string; n: number; sum: number }[]; errs: string[] }> {
+  const out = new Map<string, { name: string; n: number; sum: number }>();
+  const errs: string[] = [];
+  const seen = new Set<string>();
+  if (!(await uzumEnabled(env).catch(() => false))) return { shops: [], errs };
+  const qs = (o: Record<string, string | number>) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
+  for (const a of await uzumAccounts(env)) {
+    try {
+      const shops = await uzumShops(env, a.id);
+      if (!shops.length) continue;
+      const names = new Map(shops.map((x) => [Number(x.id), x.name]));
+      const ids = shops.map((x) => x.id).join(",");
+      for (let page = 0; page < 15; page++) {
+        const r = await uzumGet<any>(env, a.id, `/v1/seller/finance/orders?${qs({ page, size: 100, shopIds: ids, group: "false" })}`);
+        const arr: any[] = Array.isArray(r?.items) ? r.items : [];
+        let newer = 0;
+        for (const o of arr) {
+          const t = Date.parse(o.orderedAt ?? o.date ?? "") || 0;
+          if (t >= from) newer++;
+          if (t < from || t >= to || String(o.status) === "CANCELED") continue;
+          const key = `${o.orderId}:${o.product?.skuTitle ?? o.id ?? ""}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const name = names.get(Number(o.shopId)) ?? String(o.shopId);
+          const q = Number(o.quantity ?? 1) || 1;
+          const rec = out.get(name) ?? { name, n: 0, sum: 0 };
+          rec.n += q;
+          rec.sum += Number(o.sellPrice ?? 0) * q;
+          out.set(name, rec);
+        }
+        if (arr.length < 100 || !newer) break; // yangidan eskiga tartiblangan — kun boshidan oldingisiga yetdik
+      }
+    } catch (e) {
+      const m = (e as Error).message;
+      errs.push(/40[13]|forbidden|access|доступ/i.test(m) ? `Uzum (${a.label}): moliya bo'limini ko'rish huquqi yo'q` : `Uzum (${a.label}): ${m.slice(0, 80)}`);
+    }
+  }
+  return { shops: [...out.values()].sort((x, y) => y.sum - x.sum), errs };
+}
+
+/** Kunlik hisobot (00:00 da — tugagan kun bo'yicha): Uzum, Ozon, WB sotuvlari */
+export function yesterdayReport(env: Env, s: Stats, uz?: { shops: { name: string; n: number; sum: number }[]; errs: string[] }): string {
   const live = s.orders.filter((o) => !o.x);
-  const L = [`<b>☀️ Xayrli tong! Kechagi natijalar</b> · ${s.label.replace("Kecha · ", "")}`, ""];
+  const som = (n: number) => `${Math.round(n).toLocaleString("ru-RU").replace(/\s/g, " ")} so'm`;
+  const L = [`<b>📊 Kunlik hisobot</b> · ${s.label.replace("Kecha · ", "")}`, ""];
+  let total = 0;
+  if (uz && (uz.shops.length || !uz.errs.length)) {
+    const n = uz.shops.reduce((t, x) => t + x.n, 0), sum = uz.shops.reduce((t, x) => t + x.sum, 0);
+    total += sum;
+    L.push(`🟪 Uzum: <b>${n}</b> dona · <b>${som(sum)}</b>`);
+    if (uz.shops.length > 1) for (const x of uz.shops) L.push(`   🛍 ${escapeHtml(x.name)}: ${x.n} dona · ${som(x.sum)}`);
+  }
   for (const mp of ["ozon", "wb"] as Marketplace[]) {
     const l = live.filter((o) => o.mp === mp);
     if ((mp === "ozon" && !ozonEnabled(env)) || (mp === "wb" && !wbEnabled(env))) continue;
-    L.push(`${MP_ICON[mp]} ${MP_NAME[mp]}: <b>${l.length}</b> ta · ${money(sumBy(l))}`);
+    const sb = sumBy(l);
+    total += sb.UZS ?? 0;
+    L.push(`${MP_ICON[mp]} ${MP_NAME[mp]}: <b>${l.length}</b> ta · <b>${money(sb)}</b>`);
   }
+  L.push("", `💰 <b>Jami sotuv: ${som(total)}</b>`);
   const cancel = s.orders.length - live.length;
   L.push(`↩️ Qaytarish: ${s.returns.length}` + (cancel ? ` · ❌ Bekor: ${cancel}` : "") + (s.buyouts.length ? ` · ✅ Sotib olindi: ${s.buyouts.length}` : ""));
   const tp = top(live.map((o) => ({ key: o.name, qty: o.qty, sum: o.sum, cur: o.cur })), 1)[0];
-  if (tp) L.push(`🏆 Eng ko'p: ${escapeHtml(cut(tp[0], 40))} — ${tp[1].qty} dona`);
-  return L.join("\n") + errLines(s.errs);
+  if (tp) L.push(`🏆 Ozon/WB eng ko'p: ${escapeHtml(cut(tp[0], 40))} — ${tp[1].qty} dona`);
+  return L.join("\n") + errLines([...s.errs, ...(uz?.errs ?? [])]);
 }
