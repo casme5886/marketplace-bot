@@ -138,6 +138,12 @@ async function onLangPick(env: Env, q: any) {
 }
 
 async function showMenu(env: Env, chatId: number, messageId: number | null = null) {
+  // Ilova bor — eski tugmali menyu ko'rsatilmaydi: hamma narsa ilovada, chatda faqat «Ilovani ochish»
+  if (await env.STATE.get("app:url")) {
+    if (messageId) await tg(env, "deleteMessage", { chat_id: chatId, message_id: messageId }).catch(() => {});
+    await appHome(env, chatId);
+    return;
+  }
   // Oldin yuborilgan pastki klaviaturani bir marta olib tashlaymiz
   if (!(await env.STATE.get(`kbrm:${chatId}`))) {
     await env.STATE.put(`kbrm:${chatId}`, "1");
