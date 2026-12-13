@@ -716,6 +716,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (mk) {
       h += '<div class="card row" style="gap:12px"><span class="mklogo"><img src="' + MERKO_LOGO + '" alt="Merko"></span><span class="grow"><b>Merko · ' + esc(mk.tenant) + "</b><small>" + (mk.wh ? "Ombor: " + esc(mk.whName || "") : "Ombor tanlanmagan") + "</small></span>" +
         '<button type="button" class="chip sm" data-sk="mwh">Ombor</button><button type="button" class="chip sm" data-sk="moff" aria-label="Merko\'ni uzish">Uzish</button></div>';
+      var auto = !!(k.conf && k.conf.autoSale);
+      var pendN = (k.items || []).reduce(function (a, m) { return a + (m.pend || 0); }, 0);
+      h += '<div class="card col" style="gap:10px"><div class="row" style="gap:12px"><span class="grow"><b>Marketdagi sotuv</b><small>' +
+        (auto ? "Merko qoldig'idan darhol avtomatik ayiriladi" : "Merko'da savatdan sotilganda kamayadi — shungacha barcha marketlarda band turadi") + "</small></span>" +
+        '<button type="button" class="chip sm' + (auto ? " on" : "") + '" data-sk="asale">' + (auto ? "Avtomatik" : "Qo'lda") + "</button></div>" +
+        (!auto && pendN ? '<div class="warn">📝 ' + pendN + " ta marketdagi sotuv Merko'da hali rasmiylashtirilmagan</div>" : "") + "</div>";
     }
     // 3) Bog'lanish holati — progress
     h += '<div class="card col" style="gap:10px"><b style="font-size:14px">Marketdagi kartochkalar</b>' + ["uz", "oz", "wb"].filter(function (m) { return k.total[m]; }).map(function (m) {
@@ -1649,6 +1655,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.sk === "new") { skPicker(null, "uz"); return true; }
     if (d.sk === "mauto") {
       confirmBox("Marketdagi kartochkalar shtrix-kod va artikul bo'yicha Merko mahsulotlariga bog'lansinmi? Mos kelganlari uchun yangi mahsulotlar ham yaratiladi.").then(function (ok) { if (ok) { b.disabled = true; skAct({ act: "merko_auto" }); } });
+      return true;
+    }
+    if (d.sk === "asale") {
+      var on = !(S.sk && S.sk.conf && S.sk.conf.autoSale);
+      confirmBox(on ? "Marketdagi sotuv Merko qoldig'idan avtomatik ayirilsinmi?" : "Marketdagi sotuv Merko'da qo'lda (savat orqali) rasmiylashtirilsinmi? Shungacha tovar barcha marketlarda band turadi.").then(function (ok) { if (ok) skAct({ act: "autosale", on: on }); });
       return true;
     }
     if (d.sk === "moff") { confirmBox("Merko ulanishi uzilsinmi? Qoldiq yana MarketHub'da yuritiladi.").then(function (ok) { if (ok) skAct({ act: "merko_off" }); }); return true; }

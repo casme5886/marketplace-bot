@@ -24,10 +24,13 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const mk = await getMerko(env);
     return {
       ok: true,
-      conf: { on: conf.on, lastRun: conf.lastRun ?? null, lastErr: conf.lastErr ?? [] },
+      conf: { on: conf.on, autoSale: !!conf.autoSale, lastRun: conf.lastRun ?? null, lastErr: conf.lastErr ?? [] },
       merko: mk ? { tenant: mk.tenant, wh: mk.wh ?? null, whName: mk.whName ?? null, linked: items.filter((m) => m.merko).length } : null,
       errs,
-      items: items.map((m) => ({ ...m, links: m.links.map((k) => lview(byK.get(k), k)) })),
+      // Kartochkalari marketda topilmagan (bloklangan/arxivlangan) tovarlar ko'rsatilmaydi — katalog to'liq o'qilgan bo'lsa
+      items: items
+        .filter((m) => errs.length || !m.links.length || m.links.some((k) => byK.has(k)))
+        .map((m) => ({ ...m, links: m.links.map((k) => lview(byK.get(k), k)) })),
       free: { uz: list.filter((l) => l.mp === "uz" && !linked.has(l.k)).length, oz: list.filter((l) => l.mp === "oz" && !linked.has(l.k)).length, wb: list.filter((l) => l.mp === "wb" && !linked.has(l.k)).length },
       total: { uz: list.filter((l) => l.mp === "uz").length, oz: list.filter((l) => l.mp === "oz").length, wb: list.filter((l) => l.mp === "wb").length },
       log: (await loadLog(env)).slice(0, 15),
@@ -185,6 +188,14 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       mk.whName = w.name;
       await saveMerko(env, mk);
       return { ok: true, msg: "Ombor: " + w.name + (await sync(items.filter((m) => m.merko).map((m) => m.id))) };
+    }
+    case "autosale": {
+      // Marketdagi sotuv Merko'ga avtomatik yozilsinmi (yoqilgan) yoki Merko'da qo'lda rasmiylashtirilsinmi (o'chiq)
+      conf.autoSale = !!body.on;
+      if (conf.autoSale) for (const m of items) { delete m.pend; delete m.mq; }
+      await saveConf(env, conf);
+      await saveItems(env, items);
+      return { ok: true, msg: conf.autoSale ? "Marketdagi sotuv Merko'dan avtomatik ayiriladi" : "Marketdagi sotuv Merko'da qo'lda rasmiylashtiriladi — shungacha marketlarda band turadi" };
     }
     case "merko_off": {
       await dropMerko(env);

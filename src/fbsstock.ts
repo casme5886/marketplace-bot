@@ -31,9 +31,15 @@ export interface Master {
   img?: string;
   /** Merko'dagi mahsulot — bog'langan bo'lsa qoldiq Merko'dan olinadi */
   merko?: { pid: string; name: string };
+  /** Marketda sotilgan, lekin Merko'da hali rasmiylashtirilmagan dona (avto-ayirish o'chiq bo'lsa) */
+  pend?: number;
+  /** Oxirgi aylanishdagi Merko qoldig'i (pend'ni kamaytirish uchun) */
+  mq?: number;
 }
 interface Conf {
   on: boolean;
+  /** true — marketdagi sotuv Merko'ga avtomatik sotuv bo'lib yoziladi; false/yo'q — Merko'da qo'lda rasmiylashtiriladi */
+  autoSale?: boolean;
   ozWh?: number;
   wbWh?: number;
   lastRun?: number;
@@ -70,6 +76,15 @@ async function addLog(env: Env, rows: string[]) {
 
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
 
+/** Uzum'da bloklangan (yoki rad etilgan) kartochka — FBS omborda ko'rsatilmaydi */
+function uzBlocked(p: any, k: any): boolean {
+  if (k?.blocked === true || k?.isBlocked === true || p?.blocked === true || p?.isBlocked === true) return true;
+  const st = [p?.status?.value, p?.status, p?.moderationStatus?.value, p?.moderationStatus, k?.status?.value, k?.status, k?.statusValue]
+    .filter((x) => typeof x === "string")
+    .join(" ");
+  return /BLOCK|BANNED|REJECT/i.test(st);
+}
+
 async function uzumListings(env: Env): Promise<Listing[]> {
   const out: Listing[] = [];
   const seen = new Set<number>();
@@ -82,7 +97,7 @@ async function uzumListings(env: Env): Promise<Listing[]> {
         const list: any[] = r?.productList ?? [];
         for (const p of list) {
           for (const k of p.skuList ?? []) {
-            if (k.archived) continue;
+            if (k.archived || uzBlocked(p, k)) continue;
             const variant = String(k.skuTitle || k.characteristics || "").trim();
             out.push({
               k: `uz:${k.skuId}`,
@@ -425,6 +440,31 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
         } else if (d > 0) back += d;
       }
       let qty = mStock.get(m.merko.pid) ?? 0;
+      if (!conf.autoSale) {
+        // Qo'lda rejim: Merko'ga sotuv yozilmaydi. Marketda sotilgan dona «kutilmoqda» (pend) sifatida
+        // marketlardan ushlab turiladi; Merko'da savdo qilinib qoldiq kamayganda — kutilayotgan kamayadi.
+        const mNow = qty;
+        let pend = m.pend ?? 0;
+        if (m.mq != null && mNow < m.mq) pend = Math.max(0, pend - (m.mq - mNow));
+        if (sold > 0) {
+          pend += sold;
+          log.push(`📝 ${m.name}: Merko'da sotuvni rasmiylashtiring (${sold} ta)`);
+        }
+        m.pend = pend || undefined;
+        m.mq = mNow;
+        qty = Math.max(0, mNow - pend);
+        if (back > 0) log.push(`↩️ ${m.name}: marketda +${back} (bekor/qaytish)`);
+        const before = m.qty;
+        m.qty = qty;
+        if (before !== qty) touched.set(m.id, m);
+        const need = opts.force || sold > 0 || before !== qty || m.links.some((k) => last[k] == null || (byK.get(k)?.qty != null && byK.get(k)!.qty !== qty));
+        if (!need) continue;
+        for (const k of m.links) {
+          const l = byK.get(k);
+          if (l && l.qty != null) pushes.push({ l, qty: m.qty });
+        }
+        continue;
+      }
       if (sold > 0) {
         // Bir xil holat → bir xil raqam: javob yo'qolib qayta yuborilsa ham Merko ikki marta yozmaydi
         const ext = `mh-${m.id}-${m.links.map((k) => last[k] ?? "x").join(".")}`;
