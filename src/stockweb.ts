@@ -82,6 +82,20 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         return { id: m.id, name: m.name, img: m.img, merko: m.merko?.name ?? null, links: ls.map((l) => lview(l, l.k)), c };
       })
       .filter((x) => x.c.length);
+    // To'g'ridan-to'g'ri Merko: Uzum'da yo'q (MarketHub'da hali tovari yo'q) Merko mahsulotlari ham ro'yxatga kiradi —
+    // WB/Ozon kartochkasi tanlansa, shu Merko mahsuloti uchun yangi tovar yaratiladi (id «mk:<pid>»)
+    const mk = mp === "uz" ? null : await getMerko(env).catch(() => null);
+    if (mk && free.length) {
+      const prods = await merkoProducts(mk).catch(() => [] as MerkoProduct[]);
+      const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
+      for (const p of prods) {
+        if (used.has(p.id)) continue;
+        const a = prep(p.name + " " + (p.sku ?? ""), [p.barcode, p.sku]);
+        const c = topMatches(a, pool, idx, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
+        if (!c.length) continue;
+        out.push({ id: "mk:" + p.id, name: p.name, img: undefined, merko: p.name, links: [], c, src: "merko" } as any);
+      }
+    }
     out.sort((x, y) => (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
     return { ok: true, list: out, free: free.length };
   }
@@ -153,9 +167,12 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       return { ok: true, msg: "Bog'landi" + (await sync([m.id])) };
     }
     case "unlink": {
-      const m = find(String(body.id));
+      const rid = String(body.id);
+      // «mk:<pid>» — Merko mahsulotidan to'g'ridan-to'g'ri yaratilgan tovar
+      const m = rid.startsWith("mk:") ? items.find((x) => x.merko?.pid === rid.slice(3)) : find(rid);
+      if (!m) throw new Error("Mahsulot topilmadi");
       m.links = m.links.filter((x) => x !== String(body.k));
-      await saveItems(env, items);
+      await saveItems(env, rid.startsWith("mk:") && !m.links.length ? items.filter((x) => x !== m) : items);
       await forgetLast(env, [String(body.k)]);
       return { ok: true, msg: "Uzildi" };
     }
@@ -253,9 +270,22 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const known = new Set(list.map((l) => l.k));
       let n = 0;
       const ks: string[] = [];
+      let mkProds: MerkoProduct[] | null = null;
       for (const p of pairs) {
-        const m = items.find((x) => x.id === String(p.id));
+        let m = items.find((x) => x.id === String(p.id));
         const k = String(p.k ?? "");
+        if (!m && String(p.id).startsWith("mk:") && known.has(k)) {
+          // Merko mahsulotiga to'g'ridan-to'g'ri bog'lash — yangi tovar yaratamiz
+          const pid = String(p.id).slice(3);
+          m = items.find((x) => x.merko?.pid === pid);
+          if (!m) {
+            if (!mkProds) { const mk = await getMerko(env); mkProds = mk ? await merkoProducts(mk) : []; }
+            const mp0 = mkProds.find((x) => x.id === pid);
+            if (!mp0) continue;
+            m = { id: Math.random().toString(36).slice(2, 10), name: mp0.name.slice(0, 80), qty: 0, links: [], on: true, img: list.find((l) => l.k === k)?.img, merko: { pid, name: mp0.name } } as Master;
+            items.push(m);
+          }
+        }
         if (!m || !known.has(k)) continue;
         for (const o of items) if (o !== m && o.links.includes(k)) o.links = o.links.filter((x) => x !== k);
         if (!m.links.includes(k)) m.links.push(k);
@@ -264,7 +294,8 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       }
       await saveItems(env, items.filter((o) => o.links.length || o.merko));
       await forgetLast(env, ks);
-      return { ok: true, msg: `✅ ${n} ta kartochka bog'landi` + (await sync(pairs.map((p) => String(p.id)))) };
+      const ids = items.filter((m) => m.links.some((x) => ks.includes(x))).map((m) => m.id);
+      return { ok: true, msg: `✅ ${n} ta kartochka bog'landi` + (await sync(ids)) };
     }
     case "merko_unlink": {
       const m = find(String(body.id));
