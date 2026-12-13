@@ -39,9 +39,17 @@ const fmtDate = (ms: number) => {
 
 /* ---------- Sozlamalar ---------- */
 
+/** Oylik obuna narxi (Merko tariflari bilan bir vaqtda belgilangan) */
+export const DEFAULT_PRICE = "99 000 so'm/oy";
+
 export async function svcSettings(env: Env) {
+  // Bir martalik: eski narx turgan bo'lsa — 99 000 ga o'tkazamiz (keyin admin xohlasa o'zgartiradi)
+  if (!(await env.STATE.get("mig:price99"))) {
+    await env.STATE.put("svc:price", DEFAULT_PRICE);
+    await env.STATE.put("mig:price99", "1");
+  }
   const [acc, phone, price, contact] = await Promise.all(["svc:acc", "svc:phone", "svc:price", "svc:contact"].map((k) => env.STATE.get(k)));
-  return { acc: acc ?? "", phone: phone ?? "", price: price ?? "", contact: contact ?? "" };
+  return { acc: acc ?? "", phone: phone ?? "", price: price || DEFAULT_PRICE, contact: contact ?? "" };
 }
 
 /* ---------- Mijozlar ---------- */
@@ -422,7 +430,7 @@ export async function askSetting(env: Env, chat: number, field: string, pid: num
   await env.STATE.put(`svcset:${chat}`, JSON.stringify({ field, pid }), { expirationTtl: 600 });
   const what: Record<string, string> = {
     phone: "📞 Mijozlar kabinetiga qo'shadigan <b>xizmat raqami</b>ni yozing (masalan +998 90 123-45-67):",
-    price: "💰 Oylik obuna <b>narxi</b>ni yozing (masalan 150 000 so'm / oy):",
+    price: "💰 Oylik obuna <b>narxi</b>ni yozing (masalan 99 000 so'm / oy):",
     contact: "👤 To'lov uchun <b>kontakt</b> (masalan @username yoki telefon):",
   };
   return { text: what[field] ?? "Qiymatni yozing:", reply_markup: { inline_keyboard: [[{ text: "❌ Bekor qilish", callback_data: "c:adm" }]] } };
