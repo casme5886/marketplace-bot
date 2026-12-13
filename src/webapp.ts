@@ -8,6 +8,7 @@
 import { getLang, setLang } from "./i18n";
 import type { Env, Order } from "./types";
 import APP_HTML from "./apphtml";
+import { ICON_180, ICON_192, ICON_512, ICON_m } from "./icons";
 import { sendText, tg } from "./telegram";
 import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
@@ -869,10 +870,36 @@ async function openInChat(env: Env, v: Viewer, s: string): Promise<string> {
   return "Bot chatiga yuborildi";
 }
 
+/* ---------- PWA: telefonga o'rnatilganda logo va nom ---------- */
+
+const PWA_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"]);
+const MANIFEST = JSON.stringify({
+  name: "MarketHub",
+  short_name: "MarketHub",
+  description: "Uzum, Ozon va Wildberries do'konlaringiz bir joyda",
+  start_url: "/app?source=pwa",
+  scope: "/",
+  display: "standalone",
+  background_color: "#000228",
+  theme_color: "#000228",
+  lang: "uz",
+  icons: [
+    { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "/icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ],
+});
+function pwaFile(path: string): Response {
+  if (path === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" } });
+  const b64 = path === "/icon-512.png" ? ICON_512 : path === "/icon-maskable.png" ? ICON_m : path === "/icon-192.png" || path === "/favicon.ico" ? ICON_192 : ICON_180;
+  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new Response(bin, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+}
+
 /* ---------- Kirish nuqtasi ---------- */
 
 export function isWebPath(path: string) {
-  return path === "/" || path === "/app" || path === "/app/" || path.startsWith("/api/") || path.startsWith("/lbl/") || path === "/merko/sso" || path === "/logout";
+  return path === "/" || path === "/app" || path === "/app/" || PWA_FILES.has(path) || path.startsWith("/api/") || path.startsWith("/lbl/") || path === "/merko/sso" || path === "/logout";
 }
 
 const SESS_DAYS = 30;
@@ -972,6 +999,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
     if (t) await env.STATE.delete(`wsess:${t}`);
     return new Response(null, { status: 302, headers: { location: "https://app.merko.uz/settings/integrations", "set-cookie": "mh_s=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" } });
   }
+  if (PWA_FILES.has(url.pathname)) return pwaFile(url.pathname);
   if (url.pathname === "/app" || url.pathname === "/app/") {
     return new Response(APP_HTML, {
       headers: {
