@@ -1707,7 +1707,47 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var on = sc.querySelector(".chip.on");
       if (on && on.offsetLeft + on.offsetWidth > sc.clientWidth) sc.scrollLeft = on.offsetLeft - 24;
     });
+    navTrack();
   }
+
+  /* ---------- ← Orqaga: brauzer tarixi (va Telegram «Orqaga» tugmasi) ---------- */
+  var NAV = { key: "", skip: false, depth: 0 };
+  function navKey() {
+    return [S.tab, S.tab === "admin" ? S.admTab : "", S.tab === "new" ? (S.kind === "fbs" ? "fbs:" + F.step : "fbo") : ""].join("|");
+  }
+  function navSnap() { return { tab: S.tab, admTab: S.admTab, kind: S.kind, fstep: F.step, d: NAV.depth }; }
+  function navBtn() {
+    if (!TG || !TG.BackButton) return;
+    try { if (NAV.depth > 0) TG.BackButton.show(); else TG.BackButton.hide(); } catch (e) {}
+  }
+  function navTrack() {
+    if (!S.me || S.me.needReg) return;
+    var k = navKey();
+    if (k === NAV.key) return;
+    try {
+      if (!NAV.key) history.replaceState({ mh: navSnap() }, "");
+      else if (!NAV.skip) { NAV.depth++; history.pushState({ mh: navSnap() }, ""); }
+    } catch (e) {}
+    NAV.key = k;
+    navBtn();
+  }
+  window.addEventListener("popstate", function (e) {
+    var s = e.state && e.state.mh;
+    if (!s) return;
+    NAV.skip = true;
+    try {
+      NAV.depth = s.d || 0;
+      S.admTab = s.admTab || S.admTab;
+      S.kind = s.kind;
+      if (s.fstep) F.step = s.fstep;
+      if (s.tab !== S.tab) go(s.tab); else { window.scrollTo(0, 0); render(); }
+    } finally {
+      NAV.skip = false;
+      NAV.key = navKey();
+      navBtn();
+    }
+  });
+  if (TG && TG.BackButton) { try { TG.BackButton.onClick(function () { history.back(); }); } catch (e) {} }
 
   /* ---------- Ma'lumot ---------- */
   function loadMe() {
