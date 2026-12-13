@@ -1526,7 +1526,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   /* ---------- 🧩 Moslashtirish ustasi ---------- */
   S.mt = null;
   function mtOpen(mode) {
-    S.mt = { mode: mode, list: null, i: 0, done: {}, skip: {}, err: "" };
+    S.mt = { mode: mode, list: null, i: 0, done: {}, skip: {}, hist: [], err: "" };
     go("match");
     mtLoad();
   }
@@ -1558,11 +1558,12 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       '<button type="button" class="btn dark" data-mtall="1">Hammasini tasdiqlash · ' + sure.length + " ta</button></div>";
     var pct = Math.round(((total - left.length) / total) * 100);
     h += '<div class="prg"><span class="row" style="justify-content:space-between"><small><b>' + (total - left.length) + "</b> / " + total + " ko'rib chiqildi</small><small>" + doneN + " ta bog'landi</small></span><i><em style=\"width:" + pct + '%"></em></i></div>';
+    if ((mt.hist || []).length) h += '<button type="button" class="chip" data-mtback="1" style="align-self:flex-start">↩ Oldingi mahsulotga qaytish</button>';
     var x = left[0];
     if (!x) {
       var sk = Object.keys(mt.skip).length;
       return h + '<div class="card col" style="gap:10px;align-items:center;text-align:center;padding:24px"><span class="skico" style="background:#16A34A;color:#fff">' + ic("check", 22) + '</span><b style="font-size:17px">Tayyor!</b><small class="muted">' + doneN + " ta bog'landi" + (sk ? " · " + sk + " ta o'tkazib yuborildi" : "") + "</small>" +
-        (sk ? '<button type="button" class="btn" data-mtre="1">O\'tkazib yuborilganlarni qayta ko\'rish</button>' : "") + '<button type="button" class="btn dark" data-go="stock">FBS omborga qaytish</button></div>';
+        (sk ? '<button type="button" class="btn" data-mtre="1">O\'tkazib yuborilganlarni qayta ko\'rish</button>' : "") + ((mt.hist || []).length ? '<button type="button" class="btn" data-mtback="1">↩ Oldingi mahsulotga qaytish</button>' : "") + '<button type="button" class="btn dark" data-go="stock">FBS omborga qaytish</button></div>';
     }
     h += '<div class="card col mtc" style="gap:12px"><div class="row" style="gap:12px;align-items:flex-start">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" class="skimg" style="width:64px;height:64px">' : '<span class="skimg ph" style="width:64px;height:64px">' + ic("box", 22) + "</span>") +
       '<span class="grow" style="min-width:0"><small class="muted">Marketdagi mahsulot</small><b style="font-size:15px;line-height:1.3">' + esc(x.name) + "</b>" +
@@ -1582,20 +1583,36 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var mt = S.mt;
     if (d.mtopen) { mtOpen(d.mtopen); return true; }
     if (!mt) return false;
-    if (d.mtm) { mt.mode = d.mtm; mt.done = {}; mt.skip = {}; mtLoad(); return true; }
-    if (d.mtre) { mt.skip = {}; render(); return true; }
+    if (d.mtm) { mt.mode = d.mtm; mt.done = {}; mt.skip = {}; mt.hist = []; mtLoad(); return true; }
+    if (d.mtre) { mt.skip = {}; mt.hist = (mt.hist || []).filter(function (h) { return h.t !== "skip"; }); render(); return true; }
+    if (d.mtback) {
+      // Oxirgi ko'rilgan mahsulotga qaytish: o'tkazib yuborilgan bo'lsa — shunchaki qaytadi,
+      // bog'langan bo'lsa — bog'lanish bekor qilinadi va qaytadan tanlash mumkin
+      var hb = (mt.hist || []).pop();
+      if (!hb) return true;
+      delete mt.skip[hb.id];
+      if (hb.t === "done") {
+        delete mt.done[hb.id];
+        var ub = hb.merko ? { act: "merko_unlink", id: hb.id } : { act: "unlink", id: hb.id, k: hb.k };
+        api("stock/act", ub).then(function () {}).catch(function (e) { toast(e.message); });
+      }
+      render();
+      return true;
+    }
     var x = mtLeft()[0];
-    if (d.mtskip && x) { mt.skip[x.id] = 1; render(); return true; }
+    if (d.mtskip && x) { mt.skip[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "skip" }); render(); return true; }
     if (d.mtman && x) {
       var m = skMaster(x.id);
       if (!m) return true;
       if (mt.mode === "merko") skMerkoPicker(m); else skPicker(m, mt.mode);
-      mt.skip[x.id] = 1; render();
+      mt.skip[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "skip" }); render();
       return true;
     }
     if (d.mtpick && x) {
       var c = x.c[Number(d.mtpick)];
-      mt.done[x.id] = 1; haptic("success"); render();
+      mt.done[x.id] = 1; haptic("success");
+      (mt.hist = mt.hist || []).push(mt.mode === "merko" ? { id: x.id, t: "done", merko: 1 } : { id: x.id, t: "done", k: c.k });
+      render();
       var body = mt.mode === "merko" ? { act: "merko_link_many", pairs: [{ id: x.id, pid: c.pid, name: c.name }] } : { act: "link_many", pairs: [{ id: x.id, k: c.k }] };
       api("stock/act", body).then(function () {}).catch(function (e) { delete mt.done[x.id]; toast(e.message); render(); });
       if (mt.mode !== "merko") mt.list.forEach(function (y) { if (y !== x) y.c = y.c.filter(function (z) { return z.k !== c.k; }); });

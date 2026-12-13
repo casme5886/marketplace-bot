@@ -144,7 +144,7 @@ export async function merkoProducts(c: MerkoConn, q = "", max = 5000): Promise<M
 export async function merkoSale(c: MerkoConn, productId: string, qty: number, externalId: string, comment: string) {
   return req(c, "/api/v1/orders", {
     method: "POST",
-    body: JSON.stringify({ external_id: externalId, warehouse_id: c.wh, items: [{ product_id: productId, quantity: qty }], fulfill: true, comment }),
+    body: JSON.stringify({ external_id: externalId, warehouse_id: c.wh, items: [{ product_id: productId, quantity: qty }], fulfill: true, paid_by: "Marketplace", comment }),
   });
 }
 
