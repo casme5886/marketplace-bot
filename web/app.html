@@ -26,7 +26,7 @@ button,input{font-family:inherit;font-size:inherit;color:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.5;cursor:default}
 .app{min-height:100vh;display:flex;flex-direction:column}
-main{flex:1;padding:18px 16px 110px;display:flex;flex-direction:column;gap:16px;max-width:560px;width:100%;margin:0 auto}
+main{flex:1;padding:calc(18px + env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px;max-width:560px;width:100%;margin:0 auto}
 h1{font-family:var(--fd);font-size:24px;margin:0}
 .sub{font-size:13px;color:var(--mute);margin-top:4px}
 .lbl{font-size:13px;font-weight:600;color:var(--mute)}
@@ -89,6 +89,14 @@ nav .bar{pointer-events:auto;width:100%;max-width:536px;padding:6px;background:v
 nav button{border:0;background:transparent;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;border-radius:16px;font-size:11px;font-weight:600;position:relative}
 nav button.on{background:var(--ink);color:var(--on-ink)}
 nav button em{position:absolute;top:4px;right:calc(50% - 20px);min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;font-style:normal;display:flex;align-items:center;justify-content:center}
+/* iPhone/Android: telefonga o'rnatilgan ilova — soat paneli ostida bo'sh joy, pastki menyu ekran chetiga yopishgan */
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:15;pointer-events:none}
+@media (display-mode: standalone){
+nav{padding:0!important}
+nav .bar{max-width:none!important;border-radius:22px 22px 0 0!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom))!important;border-bottom:0!important}
+.fbar{bottom:calc(76px + env(safe-area-inset-bottom))}
+.toast{bottom:calc(90px + env(safe-area-inset-bottom))}
+}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:12px 16px;border-radius:12px;font-size:14px;max-width:90%;z-index:9;box-shadow:0 6px 24px rgba(0,0,0,.2)}
 .mk{display:inline-flex;align-items:center;justify-content:center;border-radius:9px;color:#fff;font-weight:800;letter-spacing:-.02em;flex:none;font-family:Inter,system-ui,sans-serif}
 .mk-uzum{background:#7000FF}
@@ -1783,7 +1791,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var h = '<div class="row" style="justify-content:space-between"><div class="row"><img class="lg" src="'+MH_LOGO+'" alt="MarketHub"><div style="min-width:0"><div style="font-family:var(--fd);font-weight:700;font-size:18px">MarketHub</div><div class="muted" style="font-size:12px;white-space:nowrap">Uzum · Ozon · WB — bitta ilovada</div></div></div><div class="row" style="gap:8px">' + subPill() + '<button type="button" class="chip" data-go="ntf" aria-label="Xabarlar" style="padding:0 10px;position:relative">' + ic("bell", 18) + (S.ntfNew ? '<em class="bdot"></em>' : "") + "</button></div></div>";
     var hr = new Date(Date.now() + 5 * 3600e3).getUTCHours();
     var hi = hr < 5 ? "Xayrli tun" : hr < 11 ? "Xayrli tong" : hr < 17 ? "Xayrli kun" : "Xayrli kech";
-    var nm = me.fullName || me.name || ""; if (!/^(Bosh|Admin)/i.test(nm)) nm = nm.split(" ")[0];
+    var nm = me.fullName || me.name || ""; if (!/^(Bosh|Admin)/i.test(nm)) nm = nm.split(" ")[0]; nm = nm.trim(); if (!/[A-Za-z\u0400-\u04FF0-9]/.test(nm)) nm = "";
     h += '<div class="greet"><b>' + hi + (nm ? ", " + esc(nm) : "") + '</b><small>' + esc(fmtToday()) + "</small></div>";
     if (!me.staff && !me.shops.length) h += noShopCard();
 
