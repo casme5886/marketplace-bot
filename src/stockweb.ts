@@ -6,6 +6,14 @@ import { buildIndex, prep, topMatches } from "./match";
 /** Mini App «🏬 FBS ombor» API (faqat egasi uchun) */
 
 const MPN: Record<string, string> = { uz: "Uzum", oz: "Ozon", wb: "WB" };
+/** Mahsulot nomi: uzun bo'lsa ham variant (· 13 Pro, · АЛЫЙ) saqlanadi */
+const itemName = (t: string) => {
+  if (t.length <= 80) return t;
+  const i = t.lastIndexOf(" · ");
+  if (i < 0) return t.slice(0, 79) + "…";
+  const v = t.slice(i);
+  return t.slice(0, Math.max(20, 79 - v.length)).trimEnd() + "…" + v;
+};
 const lview = (l: Listing | undefined, k: string) =>
   l ? { k, mp: l.mp, shop: l.shop, code: l.code, title: l.title, qty: l.qty, img: l.img } : { k, mp: k.slice(0, 2), shop: MPN[k.slice(0, 2)] ?? "", code: k.slice(3), title: "(topilmadi)", qty: null };
 
@@ -44,7 +52,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const mp = String(q.get("mp") ?? "");
     let c = list.filter((l) => !linked.has(l.k) && (!mp || l.mp === mp));
     if (text) c = c.filter((l) => (l.title + " " + l.code + " " + l.shop).toLowerCase().includes(text));
-    const name = m ? m.name + " " + m.links.map((k) => list.find((l) => l.k === k)?.code ?? "").join(" ") : "";
+    const name = m ? m.name + " " + m.links.map((k) => list.find((l) => l.k === k)?.code ?? "").join(" ") : String(q.get("name") ?? "");
     const scored = c.map((l) => ({ l, s: name ? score(name, l) : 0 })).sort((a, b) => b.s - a.s || (b.l.qty ?? 0) - (a.l.qty ?? 0));
     return { ok: true, list: scored.slice(0, 60).map((x) => ({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100) })) };
   }
@@ -85,7 +93,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         const a = prep([m.name, m.merko?.name ?? "", ...ls.map((l) => l.title + " " + l.code)].join(" "), ls.flatMap((l) => [l.code, l.ref?.barcode, l.ref?.offer]), ls.filter((l) => l.mp === "uz").map((l) => l.code).join(" "));
         const has = mp === "uz" ? shopsOf(m) : new Set<string>();
         const c = topMatches(a, pool, idx, 8).filter((x) => !has.has(x.v.shop)).slice(0, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
-        return { id: m.id, name: m.name, img: m.img, merko: m.merko?.name ?? null, links: ls.map((l) => lview(l, l.k)), c };
+        return { id: m.id, name: m.name, img: m.img, merko: m.merko?.name ?? null, links: m.links.map((k) => lview(byK.get(k), k)), c };
       })
       .filter((x) => x.c.length);
     // To'g'ridan-to'g'ri Merko: Uzum'da yo'q (MarketHub'da hali tovari yo'q) Merko mahsulotlari ham ro'yxatga kiradi —
@@ -153,7 +161,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const l = list.find((x) => x.k === String(body.k));
       if (!l) throw new Error("Kartochka topilmadi");
       if (items.some((m) => m.links.includes(l.k))) throw new Error("Bu kartochka allaqachon bog'langan");
-      const m: Master = { id: Math.random().toString(36).slice(2, 10), name: l.title.slice(0, 80), qty: Math.max(0, l.qty ?? 0), links: [l.k], on: true, img: l.img };
+      const m: Master = { id: Math.random().toString(36).slice(2, 10), name: itemName(l.title), qty: Math.max(0, l.qty ?? 0), links: [l.k], on: true, img: l.img };
       items.unshift(m);
       await saveItems(env, items);
       await forgetLast(env, [l.k]);
@@ -165,7 +173,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const { list } = await catalog(env);
       const linked = new Set(items.flatMap((m) => m.links));
       const add = list.filter((l) => l.mp === "uz" && !linked.has(l.k) && (l.qty ?? 0) > 0);
-      for (const l of add) items.push({ id: Math.random().toString(36).slice(2, 10), name: l.title.slice(0, 80), qty: l.qty ?? 0, links: [l.k], on: true, img: l.img });
+      for (const l of add) items.push({ id: Math.random().toString(36).slice(2, 10), name: itemName(l.title), qty: l.qty ?? 0, links: [l.k], on: true, img: l.img });
       await saveItems(env, items);
       await forgetLast(env, add.map((l) => l.k));
       return { ok: true, msg: `${add.length} ta mahsulot qo'shildi` };

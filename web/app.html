@@ -920,7 +920,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       });
     setTimeout(function () { var i = ov.querySelector("#skn"); if (i) i.select(); }, 50);
   }
-  function skPicker(m, mp) {
+  function skPicker(m, mp, onPick) {
     var st = { mp: mp || "", q: "", list: null };
     function body() {
       return '<div class="row" style="justify-content:space-between"><b style="font-size:16px">' + (m ? "🔗 Bog'lash" : "➕ Mahsulot qo'shish") + '</b><button type="button" class="chip" data-close="1">Yopish</button></div>' +
@@ -941,13 +941,14 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
     var qT2;
     function load(ov) {
-      api("stock/cand?" + new URLSearchParams({ id: m ? m.id : "", q: st.q, mp: st.mp }).toString()).then(function (j) { st.list = j.list; var el = ov.querySelector("#skpl"); if (el) el.innerHTML = listHtml(); }).catch(function (e) { toast(e.message); });
+      api("stock/cand?" + new URLSearchParams({ id: m && String(m.id).indexOf("mk:") !== 0 ? m.id : "", name: m ? m.name : "", q: st.q, mp: st.mp }).toString()).then(function (j) { st.list = j.list; var el = ov.querySelector("#skpl"); if (el) el.innerHTML = listHtml(); }).catch(function (e) { toast(e.message); });
     }
     var ov = skSheet(body(), function (d, b, ov2) {
       if (d.pmp != null) { st.mp = d.pmp; st.list = null; ov2.querySelector(".sheet").innerHTML = body(); return load(ov2); }
       if (d.pk) {
         b.disabled = true; ov2.remove();
-        if (m) skAct({ act: "link", id: m.id, k: d.pk });
+        if (onPick) onPick(d.pk);
+        else if (m) skAct({ act: "link", id: m.id, k: d.pk });
         else skAct({ act: "create", k: d.pk });
       }
     }, function (e, ov2) {
@@ -1698,7 +1699,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var note = c.item ? '<small style="display:block;color:var(--acc-ink);font-weight:600">FBS omborda bor, Merko\'siz — shunga bog\'lanadi</small>' : "";
       return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none">' : "") + '<span class="grow"><b>' + esc(c.title) + "</b><small>" + esc(c.code) + (c.qty != null ? " · qoldiq " + c.qty : "") + '</small>' + note + '</span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
     }).join("");
-    h += '<div class="row" style="gap:8px">' + ((x.picked || []).length ? '<button type="button" class="btn dark" data-mtnext="1" style="flex:1">Keyingisi →</button>' : '<button type="button" class="btn" data-mtskip="1" style="flex:1">O\'tkazib yuborish</button>') + (x.src === "merko" ? "" : '<button type="button" class="btn" data-mtman="1" style="flex:1">🔎 Qo\'lda qidirish</button>') + '</div></div>';
+    h += '<div class="row" style="gap:8px">' + ((x.picked || []).length ? '<button type="button" class="btn dark" data-mtnext="1" style="flex:1">Keyingisi →</button>' : '<button type="button" class="btn" data-mtskip="1" style="flex:1">O\'tkazib yuborish</button>') + '<button type="button" class="btn" data-mtman="1" style="flex:1">🔎 Qo\'lda qidirish</button>' + '</div></div>';
     h += '<small class="muted" style="text-align:center">Foiz — nomi, hajmi va shtrix-kodi qanchalik o\'xshashligi. To\'g\'ri kelmasa «O\'tkazib yuborish».</small>';
     return h;
   }
@@ -1725,10 +1726,17 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var x = mtLeft()[0];
     if (d.mtskip && x) { mt.skip[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "skip" }); render(); return true; }
     if (d.mtman && x) {
-      var m = skMaster(x.id);
-      if (!m) return true;
-      if (mt.mode === "merko") skMerkoPicker(m); else skPicker(m, mt.mode);
-      mt.skip[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "skip" }); render();
+      var m = skMaster(x.id) || { id: x.id, name: x.name, links: [], merko: null };
+      if (mt.mode === "merko") { skMerkoPicker(m); mt.skip[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "skip" }); render(); return true; }
+      // Qo'lda tanlangan kartochka shu mahsulotga bog'lanadi va ustada «bog'landi» bo'lib belgilanadi
+      skPicker(m, mt.mode, function (k) {
+        api("stock/act", { act: "link_many", pairs: [{ id: x.id, k: k }] }).then(function (j) {
+          haptic("success"); toast(j.msg || "Bog'landi");
+          mt.done[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "done", k: k });
+          mt.list.forEach(function (y) { y.c = y.c.filter(function (z) { return z.k !== k; }); });
+          render();
+        }).catch(function (e) { haptic("error"); toast(e.message); });
+      });
       return true;
     }
     if (d.mtnext && x) { mt.done[x.id] = 1; render(); return true; }
