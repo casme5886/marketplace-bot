@@ -1,5 +1,5 @@
 import type { Env } from "./types";
-import { catalog, forgetLast, loadConf, loadItems, loadLog, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
+import { catalog, forgetLast, loadConf, loadItems, loadLog, normalizeItems, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
 import { dropMerko, getMerko, merkoProducts, merkoWarehouses, saveMerko, type MerkoProduct } from "./merko";
 import { buildIndex, prep, topMatches } from "./match";
 
@@ -24,7 +24,18 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     if (!m) throw new Error("Mahsulot topilmadi");
     return m;
   };
+  /** Bog'lashdan keyin saqlash: takrorlar birlashtiriladi, sinxron qilinadigan id'lar yangilanadi */
+  const saveNorm = async (ids: string[] = []) => {
+    const nz = normalizeItems(items);
+    items.splice(0, items.length, ...nz.items);
+    await saveItems(env, items);
+    return [...new Set(ids.map((id) => nz.into.get(id) ?? id))];
+  };
   if (sub === "" || sub === "/") {
+    {
+      const nz = normalizeItems(items);
+      if (nz.changed) { items.splice(0, items.length, ...nz.items); await saveItems(env, items); }
+    }
     const { list, errs } = await catalog(env, q.get("force") === "1");
     const byK = new Map(list.map((l) => [l.k, l]));
     const linked = new Set(items.flatMap((m) => m.links));
@@ -130,7 +141,10 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         out.push({ id: "mk:" + p.id, name: p.name, img: undefined, merko: p.name, links: [], c, src: "merko" } as any);
       }
     }
-    out.sort((x, y) => (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
+    // Tartib: 1) Merko'ga ulangan tovarlar (asosiy), 2) hali tovari yo'q Merko mahsulotlari, 3) Merko'siz tovarlar;
+    // har guruh ichida — eng ishonchli moslik birinchi
+    const grp = (x: any) => (x.src === "merko" ? 1 : x.merko ? 0 : 2);
+    out.sort((x, y) => grp(x) - grp(y) || (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
     return { ok: true, list: out, free: free.length };
   }
   if (sub === "/mwh") {
@@ -287,7 +301,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         linked.add(l.k);
         await forgetLast(env, [l.k]);
       }
-      await saveItems(env, items);
+      await saveNorm();
       const r = conf.on ? await stockSync(env, { force: true, manual: true }) : null;
       return { ok: true, msg: `Merko bilan bog'landi: ${linkedOld} ta mahsulot, ${created} ta yangi, ${attached} ta kartochka qo'shildi` + (r?.errors.length ? " · ⚠️ " + r.errors[0] : "") };
     }
@@ -296,8 +310,9 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const pid = String(body.pid ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(pid)) throw new Error("Merko mahsuloti noto'g'ri");
       m.merko = { pid, name: String(body.name ?? "").slice(0, 120) };
-      await saveItems(env, items);
-      return { ok: true, msg: "Merko mahsulotiga bog'landi" + (await sync([m.id])) };
+      const merged = items.some((o) => o !== m && o.merko?.pid === pid);
+      const ids = await saveNorm([m.id]);
+      return { ok: true, id: ids[0], msg: (merged ? "Bu Merko mahsuloti boshqa tovarda ham bor edi — ikkalasi bittaga birlashtirildi" : "Merko mahsulotiga bog'landi") + (await sync(ids)) };
     }
     case "merko_link_many": {
       const pairs: any[] = Array.isArray(body.pairs) ? body.pairs.slice(0, 1000) : [];
@@ -309,8 +324,8 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         m.merko = { pid, name: String(p.name ?? "").slice(0, 120) };
         n++;
       }
-      await saveItems(env, items);
-      return { ok: true, msg: `✅ ${n} ta mahsulot Merko'ga bog'landi` + (await sync(pairs.map((p) => String(p.id)))) };
+      const ids = await saveNorm(pairs.map((p) => String(p.id)));
+      return { ok: true, msg: `✅ ${n} ta mahsulot Merko'ga bog'landi` + (await sync(ids)) };
     }
     case "link_many": {
       const pairs: any[] = Array.isArray(body.pairs) ? body.pairs.slice(0, 1000) : [];
@@ -340,7 +355,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         ks.push(k);
         n++;
       }
-      await saveItems(env, items.filter((o) => o.links.length || o.merko));
+      await saveNorm();
       await forgetLast(env, ks);
       const ids = items.filter((m) => m.links.some((x) => ks.includes(x))).map((m) => m.id);
       return { ok: true, msg: `✅ ${n} ta kartochka bog'landi` + (await sync(ids)) };

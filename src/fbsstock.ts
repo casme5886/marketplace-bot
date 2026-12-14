@@ -402,12 +402,54 @@ const MPN: Record<Mp, string> = { uz: "Uzum", oz: "Ozon", wb: "WB" };
  * Bitta aylanish. force=true — o'zgarish bo'lmasa ham hamma kartochkaga qayta yozadi.
  * only — faqat shu master(lar) uchun (qo'lda son o'zgartirilganda).
  */
+/**
+ * Tovarlar ro'yxatini tartibga keltirish:
+ *  • bitta Merko mahsulotiga bir nechta tovar ulangan bo'lsa — bittaga birlashtiriladi (aks holda qoldiq ikki marta yoziladi);
+ *  • bitta kartochka ikki tovarda bo'lsa — faqat birinchisida qoladi;
+ *  • kartochkasi ham, Merko ulanishi ham yo'q tovar olib tashlanadi.
+ * `into` — birlashtirilib yo'qolgan tovar id → qolgan tovar id.
+ */
+export function normalizeItems(items: Master[]): { items: Master[]; changed: boolean; into: Map<string, string> } {
+  const into = new Map<string, string>();
+  let changed = false;
+  const byPid = new Map<string, Master>();
+  // ko'p kartochkali tovar «asosiy» bo'lib qoladi
+  const order = [...items].sort((a, b) => b.links.length - a.links.length);
+  const drop = new Set<Master>();
+  for (const m of order) {
+    if (!m.merko) continue;
+    const o = byPid.get(m.merko.pid);
+    if (!o) { byPid.set(m.merko.pid, m); continue; }
+    for (const k of m.links) if (!o.links.includes(k)) o.links.push(k);
+    if (!o.img && m.img) o.img = m.img;
+    drop.add(m);
+    into.set(m.id, o.id);
+    changed = true;
+  }
+  let out = items.filter((m) => !drop.has(m));
+  const seen = new Set<string>();
+  for (const m of out) {
+    const before = m.links.length;
+    m.links = m.links.filter((k) => (seen.has(k) ? false : (seen.add(k), true)));
+    if (m.links.length !== before) changed = true;
+  }
+  const n0 = out.length;
+  out = out.filter((m) => m.links.length || m.merko);
+  if (out.length !== n0) changed = true;
+  return { items: out, changed, into };
+}
+
 export async function stockSync(env: Env, opts: { force?: boolean; only?: string[]; manual?: boolean } = {}): Promise<{ changed: number; errors: string[] }> {
   const conf = await loadConf(env);
   if (!conf.on && !opts.manual) return { changed: 0, errors: [] };
   const { list, errs } = await catalog(env, true);
   const byK = new Map(list.map((l) => [l.k, l]));
-  const items = await loadItems(env);
+  let items = await loadItems(env);
+  {
+    // Takror tovarlar (bitta Merko mahsulotiga ikki tovar) qoldiqni ikki marta yozmasin
+    const nz = normalizeItems(items);
+    if (nz.changed) { items = nz.items; await saveItems(env, items); }
+  }
   const last = await loadLast(env);
   const log: string[] = [];
   const pushes: Push[] = [];

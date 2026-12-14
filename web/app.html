@@ -1668,11 +1668,14 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var k = S.sk || {};
     var h = '<button type="button" class="chip" data-go="stock" style="align-self:flex-start">← FBS ombor</button>' + header("Moslashtirish", "Nomlar har xil bo'lsa ham bot o'xshashini topadi — to'g'risini bosing");
     var modes = [];
-    if (k.merko) modes.push(["merko", "Merko"]);
-    if (k.total && k.total.oz) modes.push(["oz", "Ozon"]);
-    if (k.total && k.total.wb) modes.push(["wb", "Wildberries"]);
-    if (k.total && k.total.uz) modes.push(["uz", "Uzum"]);
+    // Tartib: avval tovarlar Merko'ga, keyin har bir market kartochkalari shu tovarlarga
+    if (k.merko) modes.push(["merko", "1 · Merko"]);
+    if (k.total && k.total.uz) modes.push(["uz", (k.merko ? "2" : "1") + " · Uzum"]);
+    if (k.total && k.total.oz) modes.push(["oz", (k.merko ? "3" : "2") + " · Ozon"]);
+    if (k.total && k.total.wb) modes.push(["wb", (k.merko ? "4" : "3") + " · WB"]);
     if (modes.length > 1) h += '<div class="seg" style="grid-template-columns:repeat(' + modes.length + ',minmax(0,1fr))">' + modes.map(function (m) { return '<button type="button" data-mtm="' + m[0] + '" class="' + (mt.mode === m[0] ? "on" : "") + '">' + m[1] + "</button>"; }).join("") + "</div>";
+    var hint = { merko: "1-qadam: har bir tovarga Merko'dagi mahsulotini tanlang — qoldiq Merko'dan olinadi.", uz: "2-qadam: Uzum do'konlaridagi kartochkalarni tovarlarga ulang. Bir tovar bir nechta do'konda bo'lsa (Ucare, ONEURI…) — har birini tanlang.", oz: "3-qadam: Ozon kartochkalarini tovarlarga ulang.", wb: "4-qadam: Wildberries kartochkalarini tovarlarga ulang." }[mt.mode];
+    if (hint && k.merko) h += '<div class="muted" style="font-size:12.5px;margin-top:-4px">' + hint + "</div>";
     if (mt.err) return h + '<div class="warn">' + esc(mt.err) + "</div>";
     if (!mt.list) return h + '<div class="card col" style="gap:8px;align-items:center;padding:24px"><div class="spin"></div><small class="muted">O\'xshash mahsulotlar qidirilmoqda…</small></div>';
     var left = mtLeft();
