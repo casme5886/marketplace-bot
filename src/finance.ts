@@ -4,7 +4,7 @@ import { wbInTransit } from "./wb";
 import { ozonInTransit } from "./ozon";
 
 /** Moliya: marketpleyslardagi mablag'lar (hisobda / jarayonda / jami) */
-export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; next?: { amount?: number; date?: string }; transit?: number; raw?: unknown }
+export interface MpMoney { mp: "uzum" | "ozon" | "wb"; ok: boolean; partial?: boolean; avail?: number; proc?: number; total?: number; cur?: string; note?: string; next?: { amount?: number; date?: string }; transit?: number; raw?: unknown }
 
 const curName = (c?: string) => (!c || c === "UZS" ? "so'm" : c === "RUB" ? "₽" : c);
 const num = (x: unknown) => (typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" && !isNaN(Number(x)) ? Number(x) : undefined);
@@ -18,17 +18,27 @@ export async function uzumMoney(env: Env, groups: { acc: string; shops: number[]
   let next: { amount?: number; date?: string } | undefined;
   const raws: unknown[] = [];
   const covered = new Set<number>();
+  let failed = 0;
+  // Uzum API ba'zan vaqtincha xato beradi — bir marta qayta urinamiz
+  const get = async (acc: string, path: string): Promise<any> => {
+    try {
+      return await uzumGet(env, acc, path);
+    } catch {
+      await new Promise((r) => setTimeout(r, 700));
+      return await uzumGet(env, acc, path);
+    }
+  };
   for (const g of groups) {
     let shops = g.shops;
     if (!shops.length) shops = (await uzumShops(env, g.acc).catch(() => [])).map((s) => s.id);
     if (!shops.length || shops.every((x) => covered.has(x))) continue;
     try {
-      let r: any = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${shops.join(",")}`);
+      let r: any = await get(g.acc, `/v1/seller/finance/balance?shopIds=${shops.join(",")}`);
       const grp: number[] = r?.shopGroups?.[0]?.shopIds ?? [];
       // Egasi: kabinetdagidek — sotuvchining barcha do'konlari bo'yicha
       if (own && grp.length > shops.length && !r?.selection?.employee) {
         if (grp.every((x) => covered.has(x))) continue;
-        r = await uzumGet(env, g.acc, `/v1/seller/finance/balance?shopIds=${grp.join(",")}`);
+        r = await get(g.acc, `/v1/seller/finance/balance?shopIds=${grp.join(",")}`);
         shops = grp;
       } else if (own && r?.selection?.employee && grp.length && grp.every((x) => covered.has(x))) continue;
       raws.push(r);
@@ -37,8 +47,8 @@ export async function uzumMoney(env: Env, groups: { acc: string; shops: number[]
       if (t === undefined) continue;
       total += t;
       any = true;
-      if (own && !r?.selection?.employee) {
-        const ps: any = await uzumGet(env, g.acc, "/v1/seller/finance/payout-schedule").catch(() => null);
+      if (own) {
+        const ps: any = await get(g.acc, "/v1/seller/finance/payout-schedule").catch(() => null);
         const np = ps?.nextPayout;
         const a = num(np?.amount);
         if (a !== undefined) {
@@ -48,13 +58,15 @@ export async function uzumMoney(env: Env, groups: { acc: string; shops: number[]
         }
       }
     } catch (e) {
+      failed++;
       raws.push(String((e as Error).message).slice(0, 200));
     }
   }
   if (!any) return { mp: "uzum", ok: false, note: "Ma'lumot olinmadi", raw: raws };
+  const partial = failed > 0 || !hasAvail;
   return hasAvail
-    ? { mp: "uzum", ok: true, avail, proc: Math.max(0, total - avail), total, cur: "so'm", next, raw: raws }
-    : { mp: "uzum", ok: true, total, cur: "so'm", note: "Jami balans", raw: raws };
+    ? { mp: "uzum", ok: true, partial: failed > 0, avail, proc: Math.max(0, total - avail), total, cur: "so'm", next, raw: raws }
+    : { mp: "uzum", ok: true, partial, total, cur: "so'm", note: "Jami balans", raw: raws };
 }
 
 /** WB: finance-api /api/v1/account/balance (token "Moliya"/"Balans" huquqi bilan) */

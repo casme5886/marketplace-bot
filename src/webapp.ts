@@ -594,7 +594,18 @@ async function financeFor(env: Env, v: Viewer, raw: boolean, force = false): Pro
   ]);
   // Vaqtinchalik xato (masalan WB 429) — oxirgi muvaffaqiyatli qiymat ko'rsatiladi
   const prev = (c?.d?.list ?? []) as MpMoney[];
-  const keep = (x: MpMoney) => (x.ok ? x : prev.find((p) => p.mp === x.mp && p.ok) ?? x);
+  // To'liq bo'lmagan javob (Uzum ba'zi do'kon/to'lov jadvalini bermadi) — oldingi to'liq natija afzal
+  const keep = (x: MpMoney) => {
+    const p = prev.find((q) => q.mp === x.mp && q.ok);
+    if (!x.ok) return p ?? x;
+    if (x.partial && p && !p.partial) return p;
+    return x;
+  };
+  if (uz.partial && !raw) {
+    // bir marta qayta so'raymiz
+    const again = await uzumMoney(env, groups, owner).catch(() => null);
+    if (again && again.ok && (!again.partial || (again.total ?? 0) > (uz.total ?? 0))) Object.assign(uz, again);
+  }
   const list = [uz, oz, wbm].map(keep).map((x) => (raw && owner ? x : { ...x, raw: undefined }));
   const d: Json = { list, t: Date.now() };
   if (!raw) finCache.set(v.uid, { t: Date.now(), d });
