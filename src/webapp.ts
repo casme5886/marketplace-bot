@@ -8,7 +8,7 @@
 import { getLang, setLang } from "./i18n";
 import type { Env, Order } from "./types";
 import APP_HTML from "./apphtml";
-import { ICON_180, ICON_192, ICON_512, ICON_m } from "./icons";
+import { PWA_ASSETS } from "./icons";
 import { sendText, tg } from "./telegram";
 import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
@@ -872,7 +872,7 @@ async function openInChat(env: Env, v: Viewer, s: string): Promise<string> {
 
 /* ---------- PWA: telefonga o'rnatilganda logo va nom ---------- */
 
-const PWA_FILES = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable.png", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/favicon.ico"]);
+const PWA_FILES = new Set(["/manifest.webmanifest", "/favicon.ico", "/apple-touch-icon-precomposed.png", ...Object.keys(PWA_ASSETS)]);
 const MANIFEST = JSON.stringify({
   name: "MarketHub",
   short_name: "MarketHub",
@@ -891,9 +891,9 @@ const MANIFEST = JSON.stringify({
 });
 function pwaFile(path: string): Response {
   if (path === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" } });
-  const b64 = path === "/icon-512.png" ? ICON_512 : path === "/icon-maskable.png" ? ICON_m : path === "/icon-192.png" || path === "/favicon.ico" ? ICON_192 : ICON_180;
-  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return new Response(bin, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+  const f = PWA_ASSETS[path] ?? (path === "/favicon.ico" ? PWA_ASSETS["/icon-192.png"] : PWA_ASSETS["/apple-touch-icon.png"]);
+  const bin = Uint8Array.from(atob(f.b), (c) => c.charCodeAt(0));
+  return new Response(bin, { headers: { "content-type": f.t, "cache-control": "public, max-age=604800" } });
 }
 
 /* ---------- Kirish nuqtasi ---------- */
