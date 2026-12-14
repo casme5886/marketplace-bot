@@ -394,7 +394,14 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const from = find(String(body.id));
       const to = find(String(body.into));
       if (from === to) throw new Error("Bu o'sha tovarning o'zi");
-      if (from.merko && to.merko && from.merko.pid !== to.merko.pid) throw new Error(`Ikkala tovar turli Merko mahsulotiga ulangan: «${to.merko.name}» va «${from.merko.name}». Avval birini Merko'dan uzing.`);
+      if (from.merko && to.merko && from.merko.pid !== to.merko.pid) {
+        // keep: "to" | "from" — qaysi Merko mahsuloti to'g'ri ekanini egasi tanlaydi
+        const keep = String(body.keep ?? "");
+        if (keep !== "to" && keep !== "from") {
+          return { ok: true, conflict: true, a: { name: to.merko.name }, b: { name: from.merko.name }, msg: "Ikkala tovar Merko'dagi turli mahsulotlarga ulangan" };
+        }
+        if (keep === "from") to.merko = from.merko;
+      }
       for (const k of from.links) if (!to.links.includes(k)) to.links.push(k);
       if (!to.merko && from.merko) to.merko = from.merko;
       if (!to.img && from.img) to.img = from.img;

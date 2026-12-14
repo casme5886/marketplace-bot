@@ -890,6 +890,24 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
           '<button type="button" class="btn dark sm" data-sk="fadd" data-k="' + esc(l.k) + '">' + (mk ? "➕ Qo\'shish → Merko" : "➕ Qo\'shish") + "</button></div>";
       }).join("");
   }
+  /** Ikki tovarni birlashtirish; Merko'dagi turli mahsulotlarga ulangan bo'lsa — qaysi biri to'g'riligini so'raydi */
+  function skMerge(id, into, done) {
+    function run(keep) {
+      return api("stock/act", { act: "merge", id: id, into: into, keep: keep || "" }).then(function (j) {
+        if (j.conflict) {
+          skSheet('<div class="row" style="justify-content:space-between"><b style="font-size:16px">Qaysi Merko mahsuloti to\'g\'ri?</b><button type="button" class="chip" data-close="1">Yopish</button></div>' +
+            '<div class="muted" style="font-size:13px">Bu ikki tovar Merko\'dagi turli mahsulotlarga ulangan. To\'g\'risini tanlang — birlashgan tovar shunga ulanadi, ikkinchisi uziladi.</div>' +
+            '<button type="button" class="card" data-keep="to" style="text-align:left;padding:12px;border:1px solid var(--line)"><b>' + esc(j.a.name) + '</b><small class="muted" style="display:block">tanlagan kartochkangiz tovaridagi</small></button>' +
+            '<button type="button" class="card" data-keep="from" style="text-align:left;padding:12px;border:1px solid var(--line)"><b>' + esc(j.b.name) + '</b><small class="muted" style="display:block">hozirgi tovardagi</small></button>',
+            function (d, b, ov2) { if (d.keep) { ov2.remove(); run(d.keep); } });
+          return;
+        }
+        haptic("success"); toast(j.msg);
+        if (done) done(j); else loadStock();
+      }).catch(function (e) { haptic("error"); toast(e.message); });
+    }
+    run("");
+  }
   /** Pastdan chiqadigan oyna */
   function skSheet(html, onClick, onInput) {
     var old = document.getElementById("ov"); if (old) old.remove();
@@ -951,7 +969,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         b.disabled = true; ov2.remove();
         var pl = (st.list || []).filter(function (z) { return z.k === d.pk; })[0] || {};
         if (onPick) onPick(d.pk, pl);
-        else if (m && pl.item) skAct({ act: "merge", id: m.id, into: pl.item });
+        else if (m && pl.item) skMerge(m.id, pl.item);
         else if (m) skAct({ act: "link", id: m.id, k: d.pk });
         else skAct({ act: "create", k: d.pk });
       }
@@ -1743,7 +1761,15 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       // Qo'lda tanlangan kartochka shu mahsulotga bog'lanadi va ustada «bog'landi» bo'lib belgilanadi
       skPicker(m, mt.mode, function (k, pl) {
         var isMk = String(x.id).indexOf("mk:") === 0;
-        var req = pl && pl.item ? (isMk ? { act: "merko_link", id: pl.item, pid: String(x.id).slice(3), name: x.name } : { act: "merge", id: x.id, into: pl.item }) : { act: "link_many", pairs: [{ id: x.id, k: k }] };
+        if (pl && pl.item && !isMk) {
+          skMerge(x.id, pl.item, function () {
+            mt.done[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "done", merged: 1 });
+            mt.list.forEach(function (y) { y.c = y.c.filter(function (z) { return z.k !== k; }); });
+            render();
+          });
+          return;
+        }
+        var req = pl && pl.item ? { act: "merko_link", id: pl.item, pid: String(x.id).slice(3), name: x.name } : { act: "link_many", pairs: [{ id: x.id, k: k }] };
         api("stock/act", req).then(function (j) {
           haptic("success"); toast(j.msg || "Bog'landi");
           mt.done[x.id] = 1; (mt.hist = mt.hist || []).push(pl && pl.item ? (isMk ? { id: x.id, t: "done", mItem: pl.item } : { id: x.id, t: "done", merged: 1 }) : { id: x.id, t: "done", k: k });
