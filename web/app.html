@@ -1763,7 +1763,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         var isMk = String(x.id).indexOf("mk:") === 0;
         if (pl && pl.item && !isMk) {
           skMerge(x.id, pl.item, function () {
-            mt.done[x.id] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "done", merged: 1 });
+            // birlashgan tovar endi bitta — uning qatori ham ro'yxatdan chiqadi (eski ma'lumot ko'rinib qolmasin)
+            mt.done[x.id] = 1; mt.done[pl.item] = 1; (mt.hist = mt.hist || []).push({ id: x.id, t: "done", merged: 1 });
             mt.list.forEach(function (y) { y.c = y.c.filter(function (z) { return z.k !== k; }); });
             render();
           });
