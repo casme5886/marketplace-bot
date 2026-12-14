@@ -1687,7 +1687,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     }
     h += '<div class="card col mtc" style="gap:12px"><div class="row" style="gap:12px;align-items:flex-start">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" class="skimg" style="width:64px;height:64px">' : '<span class="skimg ph" style="width:64px;height:64px">' + ic("box", 22) + "</span>") +
       '<span class="grow" style="min-width:0"><small class="muted">' + (x.src === "merko" ? "Merko'dagi mahsulot" : "Marketdagi mahsulot") + '</small><b style="font-size:15px;line-height:1.3">' + esc(x.name) + "</b>" +
-      '<span class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">' + (x.src === "merko" ? '<span class="badge b-fbo">Merko</span><small class="muted">Uzum\'da yo\'q — to\'g\'ridan-to\'g\'ri Merko mahsuloti</small>' : x.links.map(function (l) { return mpBadge(l.mp, l.shop) + '<small class="muted" style="margin-right:6px">' + esc(l.code) + "</small>"; }).join("")) + "</span></span></div>" +
+      '<span class="row" style="gap:4px;flex-wrap:wrap;margin-top:4px">' + (x.src === "merko" ? '<span class="badge b-fbo">Merko</span><small class="muted">FBS omborda hali bu Merko mahsulotiga bog\'langan tovar yo\'q</small>' : x.links.map(function (l) { return mpBadge(l.mp, l.shop) + '<small class="muted" style="margin-right:6px">' + esc(l.code) + "</small>"; }).join("")) + "</span></span></div>" +
       '<div class="lbl">' + (mt.mode === "merko" ? "Merko'dagi o'xshashlari" : (mt.mode === "oz" ? "Ozon" : mt.mode === "wb" ? "WB" : "Uzum") + " kartochkalari") + "</div>";
     if (mt.mode === "uz" && (x.picked || []).length) h += '<div class="card" style="background:var(--acc-soft);box-shadow:none;padding:10px 12px;font-size:13px">✓ Bog\'landi: <b>' + x.picked.map(function (p) { return esc(p.shop || p.code); }).join(", ") + "</b>. Bu tovar boshqa do\'konda ham bo\'lsa — uni ham tanlang.</div>";
     else if (mt.mode === "uz" && x.c.length > 1 && x.c.some(function (z) { return z.shop !== x.c[0].shop; })) h += '<div class="muted" style="font-size:12.5px">Bir xil tovar bir nechta do\'konda bo\'lsa — <b>har birini</b> bosing: hammasi bitta qoldiqdan ishlaydi.</div>';
@@ -1695,7 +1695,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     h += x.c.map(function (c, ci) {
       var cls = c.s >= 80 ? "hi" : c.s >= 55 ? "md" : "lo";
       if (mt.mode === "merko") return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '"><span class="grow"><b>' + esc(c.name) + '</b><small>' + esc([c.sku, c.barcode].filter(Boolean).join(" · ")) + (c.used ? ' · <span style="color:var(--amb)">boshqa mahsulotga bog\'langan</span>' : "") + '</small></span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
-      return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none">' : "") + '<span class="grow"><b>' + esc(c.title) + "</b><small>" + esc(c.code) + (c.qty != null ? " · qoldiq " + c.qty : "") + '</small></span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
+      var note = c.item ? '<small style="display:block;color:var(--acc-ink);font-weight:600">FBS omborda bor, Merko\'siz — shunga bog\'lanadi</small>' : "";
+      return '<button type="button" class="mtopt' + (ci === 0 ? " top" : "") + '" data-mtpick="' + ci + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none">' : "") + '<span class="grow"><b>' + esc(c.title) + "</b><small>" + esc(c.code) + (c.qty != null ? " · qoldiq " + c.qty : "") + '</small>' + note + '</span><span class="pc ' + cls + '">' + c.s + "%</span></button>";
     }).join("");
     h += '<div class="row" style="gap:8px">' + ((x.picked || []).length ? '<button type="button" class="btn dark" data-mtnext="1" style="flex:1">Keyingisi →</button>' : '<button type="button" class="btn" data-mtskip="1" style="flex:1">O\'tkazib yuborish</button>') + (x.src === "merko" ? "" : '<button type="button" class="btn" data-mtman="1" style="flex:1">🔎 Qo\'lda qidirish</button>') + '</div></div>';
     h += '<small class="muted" style="text-align:center">Foiz — nomi, hajmi va shtrix-kodi qanchalik o\'xshashligi. To\'g\'ri kelmasa «O\'tkazib yuborish».</small>';
@@ -1715,7 +1716,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       delete mt.skip[hb.id];
       if (hb.t === "done") {
         delete mt.done[hb.id];
-        var ub = hb.merko ? { act: "merko_unlink", id: hb.id } : { act: "unlink", id: hb.id, k: hb.k };
+        var ub = hb.merko ? { act: "merko_unlink", id: hb.id } : hb.mItem ? { act: "merko_unlink", id: hb.mItem } : { act: "unlink", id: hb.id, k: hb.k };
         api("stock/act", ub).then(function () {}).catch(function (e) { toast(e.message); });
       }
       render();
@@ -1742,9 +1743,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         multi = x.c.length > 0;
       }
       if (!multi) mt.done[x.id] = 1;
-      (mt.hist = mt.hist || []).push(mt.mode === "merko" ? { id: x.id, t: "done", merko: 1 } : { id: x.id, t: "done", k: c.k });
+      (mt.hist = mt.hist || []).push(mt.mode === "merko" ? { id: x.id, t: "done", merko: 1 } : c.item && String(x.id).indexOf("mk:") === 0 ? { id: x.id, t: "done", mItem: c.item } : { id: x.id, t: "done", k: c.k });
       render();
-      var body = mt.mode === "merko" ? { act: "merko_link_many", pairs: [{ id: x.id, pid: c.pid, name: c.name }] } : { act: "link_many", pairs: [{ id: x.id, k: c.k }] };
+      var body = mt.mode === "merko" ? { act: "merko_link_many", pairs: [{ id: x.id, pid: c.pid, name: c.name }] }
+        : c.item && String(x.id).indexOf("mk:") === 0 ? { act: "merko_link", id: c.item, pid: String(x.id).slice(3), name: x.name }
+        : { act: "link_many", pairs: [{ id: x.id, k: c.k }] };
       api("stock/act", body).then(function () {}).catch(function (e) { delete mt.done[x.id]; toast(e.message); render(); });
       if (mt.mode !== "merko") mt.list.forEach(function (y) { if (y !== x) y.c = y.c.filter(function (z) { return z.k !== c.k; }); });
       return true;

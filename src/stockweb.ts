@@ -91,13 +91,22 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     // To'g'ridan-to'g'ri Merko: Uzum'da yo'q (MarketHub'da hali tovari yo'q) Merko mahsulotlari ham ro'yxatga kiradi —
     // WB/Ozon kartochkasi tanlansa, shu Merko mahsuloti uchun yangi tovar yaratiladi (id «mk:<pid>»)
     const mk = await getMerko(env).catch(() => null);
-    if (mk && free.length) {
+    if (mk) {
       const prods = await merkoProducts(mk).catch(() => [] as MerkoProduct[]);
       const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
+      // Merko'ga bog'lanmagan tovarlarning shu marketdagi kartochkalari ham taklif qilinadi —
+      // tanlansa, Merko mahsuloti o'sha tovarga bog'lanadi (yangi tovar yaratilmaydi)
+      const owner = new Map<string, Master>();
+      for (const m of items) if (!m.merko) for (const k of m.links) if (k.startsWith(mp + ":")) owner.set(k, m);
+      const pool2 = [...pool, ...[...owner.keys()].map((k) => byK.get(k)).filter((l): l is Listing => !!l).map((l) => ({ p: prep(l.title + " " + l.code, [l.code, l.ref?.barcode, l.ref?.offer]), v: l }))];
+      const idx2 = buildIndex(pool2);
       for (const p of prods) {
         if (used.has(p.id)) continue;
         const a = prep(p.name + " " + (p.sku ?? ""), [p.barcode, p.sku]);
-        const c = topMatches(a, pool, idx, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
+        const c = topMatches(a, pool2, idx2, 4).map((x) => {
+          const it = owner.get(x.v.k);
+          return { ...lview(x.v, x.v.k), s: Math.round(x.s * 100), ...(it ? { item: it.id, itemName: it.name } : {}) };
+        });
         if (!c.length) continue;
         out.push({ id: "mk:" + p.id, name: p.name, img: undefined, merko: p.name, links: [], c, src: "merko" } as any);
       }
