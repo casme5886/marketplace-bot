@@ -822,7 +822,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var done = k.total[m] - k.free[m], p = Math.round((done / Math.max(1, k.total[m])) * 100);
       return '<div class="prg"><span class="row" style="justify-content:space-between"><span class="row" style="gap:8px">' + mark(m === "uz" ? "uzum" : m === "oz" ? "ozon" : "wb", 22) + "<b>" + MPL[m] + '</b></span><small><b>' + done + "</b> / " + k.total[m] + " bog'langan</small></span><i><em style=\"width:" + p + '%"></em></i></div>';
     }).join("") + '<div class="row" style="gap:8px;flex-wrap:wrap">' + (mk && mk.wh ? '<button type="button" class="btn dark sm" data-mtopen="merko">🧩 Merko bilan moslashtirish</button><button type="button" class="btn sm" data-sk="mauto">Shtrix-kod bo\'yicha avto</button>' : "") +
-      (k.free.oz ? '<button type="button" class="btn sm" data-mtopen="oz">🧩 Ozon kartochkalari</button>' : "") + (k.free.wb ? '<button type="button" class="btn sm" data-mtopen="wb">🧩 WB kartochkalari</button>' : "") + "</div>" + (!mk ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (k.free.uz ? '<button type="button" class="btn dark sm" data-sk="bulk">➕ Uzum kartochkalaridan yaratish</button>' : "") + '<button type="button" class="btn sm" data-sk="new">➕ Bitta qo\'shish</button></div>' : "") + "</div>";
+      (k.free.oz ? '<button type="button" class="btn sm" data-mtopen="oz">🧩 Ozon kartochkalari</button>' : "") + (k.free.wb ? '<button type="button" class="btn sm" data-mtopen="wb">🧩 WB kartochkalari</button>' : "") + (mk && k.free.uz ? '<button type="button" class="btn sm" data-mtopen="uz">🧩 Uzum kartochkalari</button>' : "") + "</div>" + (!mk ? '<div class="row" style="gap:8px;flex-wrap:wrap">' + (k.free.uz ? '<button type="button" class="btn dark sm" data-sk="bulk">➕ Uzum kartochkalaridan yaratish</button>' : "") + '<button type="button" class="btn sm" data-sk="new">➕ Bitta qo\'shish</button></div>' : "") + "</div>";
     if (!items.length) return h + '<div class="empty">Hali mahsulot yo\'q.<br>Uzum kartochkalaridan yarating, keyin Ozon va WB kartochkasini bog\'lang.</div>';
     // 4) Filtr va qidiruv
     var unl = mk ? items.filter(function (m) { return !m.merko; }).length : 0;
@@ -841,7 +841,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       if (F === "one" && m.links.length >= 2) return false;
       return !q || (m.name + " " + m.links.map(function (l) { return l.code + " " + l.title; }).join(" ")).toLowerCase().indexOf(q) >= 0;
     });
-    if (!list.length) return h + '<div class="empty">Hech narsa topilmadi</div>';
+    var freeH = skFreeHtml(q, mk);
+    if (!list.length) return h + (freeH || '<div class="empty">Hech narsa topilmadi</div>');
     h += list.slice(0, 150).map(function (m) {
       var miss = ["uz", "oz", "wb"].filter(function (mp) { return !m.links.some(function (l) { return l.mp === mp; }); });
       var diff = m.links.some(function (l) { return l.qty != null && l.qty !== m.qty; });
@@ -863,12 +864,31 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         "</div>";
     }).join("");
     if (list.length > 150) h += '<div class="muted" style="text-align:center;font-size:13px">Yana ' + (list.length - 150) + " ta — qidiruvdan foydalaning</div>";
+    h += freeH;
     if ((k.log || []).length) h += '<div class="lbl">Oxirgi o\'zgarishlar</div><div class="card col" style="gap:6px;font-size:12.5px">' + k.log.map(function (r) { return '<div class="row" style="gap:8px;align-items:flex-start"><span class="muted" style="flex:none;min-width:74px">' + fmtAgo(r.t) + "</span><span>" + esc(r.m) + "</span></div>"; }).join("") + "</div>";
     h += '<details class="card skhelp"><summary><b>Qanday ishlaydi?</b></summary><ol>' +
       "<li>Har bir mahsulot — bitta qoldiq. U Uzum, Ozon va WB kartochkalariga bog'lanadi.</li>" +
       (mk ? "<li>Qoldiq Merko omboridan olinadi. Merko'da kirim qilsangiz — marketlarda ham ko'payadi.</li><li>Marketda sotilsa — Merko'da sotuv bo'lib yoziladi va qoldiq kamayadi.</li>" : "<li>Sonni shu yerda o'zgartirasiz — bot uni hamma marketga yozadi.</li><li>Marketda sotilsa — qoldiq o'zi kamayadi.</li>") +
       "<li>Sinxronlash har 3 daqiqada ishlaydi.</li></ol></details>";
     return h;
+  }
+  /* Qidiruvda: FBS omborga hali qo'shilmagan marketdagi kartochkalar */
+  S.skFree = { q: "", list: null, busy: false };
+  function skFreeHtml(q, mk) {
+    if (!q || q.length < 2) return "";
+    var F0 = S.skFree;
+    if (F0.q !== q) {
+      F0.q = q; F0.list = null;
+      api("stock/cand?" + new URLSearchParams({ id: "", q: q, mp: "" }).toString()).then(function (j) { if (S.skFree.q === q) { S.skFree.list = j.list || []; render(); } }).catch(function () { if (S.skFree.q === q) { S.skFree.list = []; render(); } });
+    }
+    if (!F0.list) return '<div class="lbl">Marketdagi bog\'lanmagan kartochkalar</div><div class="skel"></div>';
+    if (!F0.list.length) return "";
+    return '<div class="lbl">Marketdagi bog\'lanmagan kartochkalar · ' + F0.list.length + '</div><div class="muted" style="font-size:12.5px;margin-top:-8px">Hali FBS omborga qo\'shilmagan. «Qo\'shish» bosilsa — mahsulot yaratiladi' + (mk ? " va Merko'dagisini tanlaysiz" : "") + ".</div>" +
+      F0.list.slice(0, 30).map(function (l) {
+        return '<div class="card row" style="gap:12px;align-items:center">' + (l.img ? '<img src="' + esc(l.img) + '" alt="" class="skimg">' : '<span class="skimg ph">' + ic("box", 18) + "</span>") +
+          '<span class="grow" style="min-width:0"><span class="row" style="gap:6px;flex-wrap:wrap">' + mpBadge(l.mp, l.shop) + (l.qty != null ? '<small class="muted">FBS: ' + l.qty + " dona</small>" : "") + '</span><b style="display:block;font-size:14px;margin-top:4px">' + esc(l.title) + '</b><small class="muted">' + esc(l.code) + "</small></span>" +
+          '<button type="button" class="btn dark sm" data-sk="fadd" data-k="' + esc(l.k) + '">' + (mk ? "➕ Qo\'shish → Merko" : "➕ Qo\'shish") + "</button></div>";
+      }).join("");
   }
   /** Pastdan chiqadigan oyna */
   function skSheet(html, onClick, onInput) {
@@ -1759,6 +1779,17 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.sk === "lateok") { skAct({ act: "late_ok" }); return true; }
     if (d.sk === "moff") { confirmBox("Merko ulanishi uzilsinmi? Qoldiq yana MarketHub'da yuritiladi.").then(function (ok) { if (ok) skAct({ act: "merko_off" }); }); return true; }
     if (d.sk === "mwh") { skMerkoWh(); return true; }
+    if (d.sk === "fadd") {
+      b.disabled = true;
+      api("stock/act", { act: "create", k: d.k }).then(function (j) {
+        haptic("success"); toast(j.msg); S.skFree.q = "";
+        return loadStock().then(function () {
+          var nm = S.sk && S.sk.items ? S.sk.items.find(function (x) { return x.id === j.id; }) : null;
+          if (nm && S.sk.merko) skMerkoPicker(nm);
+        });
+      }).catch(function (e) { b.disabled = false; haptic("error"); toast(e.message); });
+      return true;
+    }
     if (d.sk === "mlink" && m) { skMerkoPicker(m); return true; }
     if (!m) return true;
     if (d.sk === "qty") { if (S.sk.merko && m.merko) { toast("Qoldiq Merko'dan olinadi — sonni Merko'da o'zgartiring"); return true; } skQtySheet(m); return true; }
