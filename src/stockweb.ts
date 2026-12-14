@@ -15,7 +15,7 @@ const itemName = (t: string) => {
   return t.slice(0, Math.max(20, 79 - v.length)).trimEnd() + "…" + v;
 };
 const lview = (l: Listing | undefined, k: string) =>
-  l ? { k, mp: l.mp, shop: l.shop, code: l.code, title: l.title, qty: l.qty, img: l.img } : { k, mp: k.slice(0, 2), shop: MPN[k.slice(0, 2)] ?? "", code: k.slice(3), title: "(topilmadi)", qty: null };
+  l ? { k, mp: l.mp, shop: l.shop, code: l.code, title: l.title, qty: l.qty, img: l.img } : { k, mp: k.slice(0, 2), shop: "marketda topilmadi", code: k.split(":").pop() ?? k, title: "(topilmadi)", qty: null, gone: true };
 
 export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: any): Promise<Record<string, unknown>> {
   const items = await loadItems(env);
