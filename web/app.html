@@ -1646,7 +1646,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (k.merko) modes.push(["merko", "Merko"]);
     if (k.total && k.total.oz) modes.push(["oz", "Ozon"]);
     if (k.total && k.total.wb) modes.push(["wb", "Wildberries"]);
-    if (k.total && k.total.uz && !k.merko) modes.push(["uz", "Uzum"]);
+    if (k.total && k.total.uz) modes.push(["uz", "Uzum"]);
     if (modes.length > 1) h += '<div class="seg" style="grid-template-columns:repeat(' + modes.length + ',minmax(0,1fr))">' + modes.map(function (m) { return '<button type="button" data-mtm="' + m[0] + '" class="' + (mt.mode === m[0] ? "on" : "") + '">' + m[1] + "</button>"; }).join("") + "</div>";
     if (mt.err) return h + '<div class="warn">' + esc(mt.err) + "</div>";
     if (!mt.list) return h + '<div class="card col" style="gap:8px;align-items:center;padding:24px"><div class="spin"></div><small class="muted">O\'xshash mahsulotlar qidirilmoqda…</small></div>';

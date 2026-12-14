@@ -76,18 +76,21 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const free = list.filter((l) => l.mp === mp && !linked.has(l.k));
     const pool = free.map((l) => ({ p: prep(l.title + " " + l.code, [l.code, l.ref?.barcode, l.ref?.offer]), v: l }));
     const idx = buildIndex(pool);
+    // Uzum: bir tovar bir nechta do'konda bo'lishi mumkin (masalan Ucare va ONEURI) — shu do'konda kartochkasi yo'q tovarlarga taklif qilamiz
+    const shopsOf = (m: { links: string[] }) => new Set(m.links.map((k) => byK.get(k)).filter((l): l is Listing => !!l && l.mp === "uz").map((l) => l.shop));
     const out = items
-      .filter((m) => !m.links.some((k) => k.startsWith(mp + ":")))
+      .filter((m) => (mp === "uz" ? true : !m.links.some((k) => k.startsWith(mp + ":"))))
       .map((m) => {
         const ls = m.links.map((k) => byK.get(k)).filter(Boolean) as Listing[];
         const a = prep([m.name, m.merko?.name ?? "", ...ls.map((l) => l.title + " " + l.code)].join(" "), ls.flatMap((l) => [l.code, l.ref?.barcode, l.ref?.offer]), ls.filter((l) => l.mp === "uz").map((l) => l.code).join(" "));
-        const c = topMatches(a, pool, idx, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
+        const has = mp === "uz" ? shopsOf(m) : new Set<string>();
+        const c = topMatches(a, pool, idx, 8).filter((x) => !has.has(x.v.shop)).slice(0, 4).map((x) => ({ ...lview(x.v, x.v.k), s: Math.round(x.s * 100) }));
         return { id: m.id, name: m.name, img: m.img, merko: m.merko?.name ?? null, links: ls.map((l) => lview(l, l.k)), c };
       })
       .filter((x) => x.c.length);
     // To'g'ridan-to'g'ri Merko: Uzum'da yo'q (MarketHub'da hali tovari yo'q) Merko mahsulotlari ham ro'yxatga kiradi —
     // WB/Ozon kartochkasi tanlansa, shu Merko mahsuloti uchun yangi tovar yaratiladi (id «mk:<pid>»)
-    const mk = mp === "uz" ? null : await getMerko(env).catch(() => null);
+    const mk = await getMerko(env).catch(() => null);
     if (mk && free.length) {
       const prods = await merkoProducts(mk).catch(() => [] as MerkoProduct[]);
       const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
