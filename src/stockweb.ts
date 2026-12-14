@@ -86,12 +86,14 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const byK = new Map(list.map((l) => [l.k, l]));
     const pool = prods.map((p) => ({ p: prep(p.name + " " + p.sku, [p.barcode, p.sku]), v: p }));
     const idx = buildIndex(pool);
-    const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
-    const out = items.filter((m) => !m.merko).map((m) => {
+    // Merko'da o'chirilgan/arxivlangan mahsulotga ulangan tovarlar ham qayta ulash uchun chiqadi
+    const alive = new Set(prods.map((p) => p.id));
+    const used = new Set(items.filter((m) => m.merko && alive.has(m.merko.pid)).map((m) => m.merko!.pid));
+    const out = items.filter((m) => !m.merko || !alive.has(m.merko.pid)).map((m) => {
       const ls = m.links.map((k) => byK.get(k)).filter(Boolean) as Listing[];
       const a = prep([m.name, ...ls.map((l) => l.title + " " + l.code)].join(" "), ls.flatMap((l) => [l.code, l.ref?.barcode, l.ref?.offer]), ls.filter((l) => l.mp === "uz").map((l) => l.code).join(" "));
       const c = topMatches(a, pool, idx, 4).map((x) => ({ pid: x.v.id, name: x.v.name, sku: x.v.sku, barcode: x.v.barcode, s: Math.round(x.s * 100), used: used.has(x.v.id) }));
-      return { id: m.id, name: m.name, img: m.img, links: ls.map((l) => lview(l, l.k)), c };
+      return { id: m.id, name: m.name, img: m.img, links: ls.map((l) => lview(l, l.k)), c, gone: m.merko ? m.merko.name : null };
     });
     out.sort((x, y) => (y.c[0]?.s ?? 0) - (x.c[0]?.s ?? 0));
     return { ok: true, list: out, total: prods.length };
@@ -123,11 +125,13 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     const mk = await getMerko(env).catch(() => null);
     if (mk) {
       const prods = await merkoProducts(mk).catch(() => [] as MerkoProduct[]);
-      const used = new Set(items.filter((m) => m.merko).map((m) => m.merko!.pid));
-      // Merko'ga bog'lanmagan tovarlarning shu marketdagi kartochkalari ham taklif qilinadi —
+      const alive = new Set(prods.map((p) => p.id));
+      const stale = (m: Master) => !!m.merko && prods.length > 0 && !alive.has(m.merko.pid);
+      const used = new Set(items.filter((m) => m.merko && !stale(m)).map((m) => m.merko!.pid));
+      // Merko'ga bog'lanmagan (yoki Merko'da o'chirilgan mahsulotga ulangan) tovarlarning kartochkalari ham taklif qilinadi —
       // tanlansa, Merko mahsuloti o'sha tovarga bog'lanadi (yangi tovar yaratilmaydi)
       const owner = new Map<string, Master>();
-      for (const m of items) if (!m.merko) for (const k of m.links) if (k.startsWith(mp + ":")) owner.set(k, m);
+      for (const m of items) if (!m.merko || stale(m)) for (const k of m.links) if (k.startsWith(mp + ":")) owner.set(k, m);
       const pool2 = [...pool, ...[...owner.keys()].map((k) => byK.get(k)).filter((l): l is Listing => !!l).map((l) => ({ p: prep(l.title + " " + l.code, [l.code, l.ref?.barcode, l.ref?.offer]), v: l }))];
       const idx2 = buildIndex(pool2);
       for (const p of prods) {
@@ -135,7 +139,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         const a = prep(p.name + " " + (p.sku ?? ""), [p.barcode, p.sku]);
         const c = topMatches(a, pool2, idx2, 4).map((x) => {
           const it = owner.get(x.v.k);
-          return { ...lview(x.v, x.v.k), s: Math.round(x.s * 100), ...(it ? { item: it.id, itemName: it.name } : {}) };
+          return { ...lview(x.v, x.v.k), s: Math.round(x.s * 100), ...(it ? { item: it.id, itemName: it.name, itemGone: it.merko ? it.merko.name : null } : {}) };
         });
         if (!c.length) continue;
         out.push({ id: "mk:" + p.id, name: p.name, img: undefined, merko: p.name, links: [], c, src: "merko" } as any);
