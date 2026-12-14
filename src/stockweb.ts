@@ -54,7 +54,18 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
     if (text) c = c.filter((l) => (l.title + " " + l.code + " " + l.shop).toLowerCase().includes(text));
     const name = m ? m.name + " " + m.links.map((k) => list.find((l) => l.k === k)?.code ?? "").join(" ") : String(q.get("name") ?? "");
     const scored = c.map((l) => ({ l, s: name ? score(name, l) : 0 })).sort((a, b) => b.s - a.s || (b.l.qty ?? 0) - (a.l.qty ?? 0));
-    return { ok: true, list: scored.slice(0, 60).map((x) => ({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100) })) };
+    const out: any[] = scored.slice(0, 60).map((x) => ({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100) }));
+    // Boshqa tovarga ulangan kartochkalar ham (masalan Ucare'dagisi) — tanlansa ikki tovar birlashtiriladi
+    const owner = new Map<string, Master>();
+    for (const it of items) if (it !== m) for (const k of it.links) owner.set(k, it);
+    let lk = list.filter((l) => owner.has(l.k) && (!mp || l.mp === mp));
+    if (text) lk = lk.filter((l) => (l.title + " " + l.code + " " + l.shop + " " + owner.get(l.k)!.name).toLowerCase().includes(text));
+    const lks = lk.map((l) => ({ l, s: name ? score(name, l) : 0 })).filter((x) => text || x.s >= 0.45).sort((a, b) => b.s - a.s).slice(0, 15);
+    for (const x of lks) {
+      const it = owner.get(x.l.k)!;
+      out.push({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100), item: it.id, itemName: it.name, itemMerko: it.merko?.name ?? null });
+    }
+    return { ok: true, list: out };
   }
   // 🧩 Moslashtirish ustasi: Merko mahsulotlari bo'yicha takliflar
   if (sub === "/msug") {
@@ -362,6 +373,18 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       m.on = !m.on;
       await saveItems(env, items);
       return { ok: true, msg: m.on ? "Sinxronlash yoqildi" : "Bu mahsulot sinxronlanmaydi" };
+    }
+    case "merge": {
+      // Ikki tovarni bittaga birlashtirish: kartochkalar va Merko ulanishi «into» tovariga o'tadi
+      const from = find(String(body.id));
+      const to = find(String(body.into));
+      if (from === to) throw new Error("Bu o'sha tovarning o'zi");
+      if (from.merko && to.merko && from.merko.pid !== to.merko.pid) throw new Error(`Ikkala tovar turli Merko mahsulotiga ulangan: «${to.merko.name}» va «${from.merko.name}». Avval birini Merko'dan uzing.`);
+      for (const k of from.links) if (!to.links.includes(k)) to.links.push(k);
+      if (!to.merko && from.merko) to.merko = from.merko;
+      if (!to.img && from.img) to.img = from.img;
+      await saveItems(env, items.filter((x) => x !== from));
+      return { ok: true, id: to.id, msg: "Birlashtirildi — endi bitta qoldiqdan ishlaydi" + (await sync([to.id])) };
     }
     case "del": {
       const m = find(String(body.id));
