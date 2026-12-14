@@ -37,6 +37,8 @@ export interface Master {
   late?: number;
   /** Oxirgi aylanishdagi Merko qoldig'i */
   mq?: number;
+  /** Merko'siz tovar: asosiy do'kon kartochkasidan qoldiq bir marta olingan */
+  si?: boolean;
 }
 interface Conf {
   on: boolean;
@@ -46,6 +48,8 @@ interface Conf {
   wbWh?: number;
   lastRun?: number;
   lastErr?: string[];
+  /** Merko'da yo'q tovarlar uchun qoldiq manbai bo'lgan Uzum do'koni (nomi). Yo'q bo'lsa — nomida «ucare» bor do'kon */
+  mainShop?: string;
 }
 interface LogRow {
   t: number;
@@ -402,6 +406,11 @@ const MPN: Record<Mp, string> = { uz: "Uzum", oz: "Ozon", wb: "WB" };
  * Bitta aylanish. force=true — o'zgarish bo'lmasa ham hamma kartochkaga qayta yozadi.
  * only — faqat shu master(lar) uchun (qo'lda son o'zgartirilganda).
  */
+/** Merko'da yo'q tovarlar uchun qoldiq manbai bo'lgan do'konmi */
+export function isMainShop(conf: { mainShop?: string }, shop: string): boolean {
+  return conf.mainShop ? shop === conf.mainShop : /ucare/i.test(shop);
+}
+
 /**
  * Tovarlar ro'yxatini tartibga keltirish:
  *  • bitta Merko mahsulotiga bir nechta tovar ulangan bo'lsa — bittaga birlashtiriladi (aks holda qoldiq ikki marta yoziladi);
@@ -468,9 +477,20 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
   for (const m of items) {
     if (!m.on || !m.links.length) continue;
     if (opts.only && !opts.only.includes(m.id)) continue;
-    // Merko ulangan bo'lsa — Merko'ga bog'lanmagan mahsulot umuman sinxronlanmaydi (qoldiq faqat Merko'dan)
-    if (mk && !m.merko) continue;
-    if (mk && !mk.wh) continue;
+    // Merko ulangan, lekin bu tovar Merko'da yo'q — qoldiq asosiy do'kon (masalan Ucare) kartochkasidan olinadi:
+    // birinchi marta o'sha kartochkadagi FBS qoldig'i asos bo'ladi, keyin o'zgarishlar hamma kartochkalarga tarqaladi
+    if (mk && !m.merko) {
+      const main = m.links.map((k) => byK.get(k)).find((l) => l && l.mp === "uz" && isMainShop(conf, l.shop));
+      // asosiy do'konda kartochkasi yo'q bo'lsa — qoldiq qayerdan olinishi noma'lum, tegmaymiz
+      if (!main || main.qty == null) continue;
+      if (!m.si || last[main.k] == null) {
+        if (m.qty !== main.qty) { m.qty = main.qty; touched.set(m.id, m); }
+        last[main.k] = main.qty;
+        m.si = true;
+        log.push(`🏪 ${m.name}: Merko'da yo'q — qoldiq ${main.shop} dan olindi (${main.qty} dona)`);
+      }
+    }
+    if (mk && m.merko && !mk.wh) continue;
     if (m.merko && mk?.wh) {
       if (!mStock) continue; // Merko o'qilmadi — bu aylanishda tegmaymiz (keyingisida davom etadi)
       let sold = 0, back = 0;

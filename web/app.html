@@ -851,6 +851,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         '<div class="row" style="gap:12px;align-items:flex-start">' + (m.img ? '<img src="' + esc(m.img) + '" alt="" class="skimg">' : '<span class="skimg ph">' + ic("box", 18) + "</span>") +
         '<span class="grow" style="min-width:0"><b class="nm">' + esc(m.name) + "</b>" +
         (mk ? (m.merko ? '<button type="button" class="mtag ok" data-sk="mlink" data-id="' + m.id + '">' + ic("link", 12) + " Merko: " + esc(m.merko.name || "") + "</button>" : '<button type="button" class="mtag warn" data-sk="mlink" data-id="' + m.id + '">Merko\'ga bog\'lash →</button>') : "") +
+        (mk && !m.merko ? (m.links.some(function (l) { return l.mp === "uz" && /ucare/i.test(l.shop || ""); }) ? '<small class="muted" style="display:block">Merko\'da yo\'q — qoldiq Ucare\'dan olinadi</small>' : '<small style="display:block;color:var(--amb)">Merko\'da yo\'q va Ucare kartochkasi ulanmagan — qoldiq yozilmaydi</small>') : "") +
         (diff && k.conf.on ? '<small style="color:var(--amb)">⏳ marketlarga yozilmoqda</small>' : "") + "</span>" +
         '<button type="button" class="skq' + (m.qty ? "" : " z") + '" data-sk="qty" data-id="' + m.id + '" aria-label="Qoldiq">' + "<b>" + m.qty + "</b><small>" + (lockQ ? "Merko" : "dona") + "</small></button></div>" +
         '<div class="mps">' + m.links.map(function (l) {
