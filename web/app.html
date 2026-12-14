@@ -1797,7 +1797,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var body = mt.mode === "merko" ? { act: "merko_link_many", pairs: [{ id: x.id, pid: c.pid, name: c.name }] }
         : c.item && String(x.id).indexOf("mk:") === 0 ? { act: "merko_link", id: c.item, pid: String(x.id).slice(3), name: x.name }
         : { act: "link_many", pairs: [{ id: x.id, k: c.k }] };
-      api("stock/act", body).then(function () {}).catch(function (e) { delete mt.done[x.id]; toast(e.message); render(); });
+      api("stock/act", body).then(function (j) { toast("✓ " + (c.code || c.name || "") + " — " + (j.msg || "bog'landi")); }).catch(function (e) { delete mt.done[x.id]; haptic("error"); toast(e.message); render(); });
       if (mt.mode !== "merko") mt.list.forEach(function (y) { if (y !== x) y.c = y.c.filter(function (z) { return z.k !== c.k; }); });
       return true;
     }

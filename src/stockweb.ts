@@ -355,6 +355,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
         ks.push(k);
         n++;
       }
+      if (!n) throw new Error("Bog'lanmadi: kartochka marketda topilmadi yoki ro'yxat eskirgan — oynani yopib qayta oching");
       await saveNorm();
       await forgetLast(env, ks);
       const ids = items.filter((m) => m.links.some((x) => ks.includes(x))).map((m) => m.id);
