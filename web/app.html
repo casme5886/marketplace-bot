@@ -483,14 +483,17 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 var el=document.getElementById("mh-splash");
 var tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData;
 var standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-if(tg||sessionStorage.getItem("mh-splash")||(!standalone&&innerWidth>=768)){el.remove();window.__mhReady=function(){};return;}
+if(tg||sessionStorage.getItem("mh-splash")||(!standalone&&innerWidth>=768)){el.remove();window.__mhReady=function(){};try{var m0=document.querySelector('meta[name="theme-color"]'),c0=getComputedStyle(document.body).backgroundColor;if(m0&&c0)m0.setAttribute("content",c0);}catch(e){}return;}
 sessionStorage.setItem("mh-splash","1");el.style.display="flex";
+var de=document.documentElement,tm=document.querySelector('meta[name="theme-color"]');
+de.style.background="#000228";document.body.style.background="#000228";if(tm)tm.setAttribute("content","#000228");
+function restore(){de.style.background="";document.body.style.background="";try{var c=getComputedStyle(document.body).backgroundColor;if(tm&&c)tm.setAttribute("content",c);}catch(e){}}
 var t0=Date.now(),done=false,go=false;
 function start(){if(go)return;go=true;t0=Date.now();el.classList.add("mh-go");}
 var imgs=el.querySelectorAll("img"),left=imgs.length;
 [].forEach.call(imgs,function(i){if(i.complete)left--;else{i.onload=i.onerror=function(){if(--left<=0)start();};}});
 if(left<=0)start();setTimeout(start,900);
-function hide(){if(done)return;done=true;start();var w=Math.max(0,2700-(Date.now()-t0));setTimeout(function(){el.classList.add("mh-out");setTimeout(function(){el.remove();},500);},w);}
+function hide(){if(done)return;done=true;start();var w=Math.max(0,2700-(Date.now()-t0));setTimeout(function(){el.classList.add("mh-out");restore();setTimeout(function(){el.remove();},500);},w);}
 window.__mhReady=hide;setTimeout(hide,6000);
 }catch(e){var x=document.getElementById("mh-splash");if(x)x.remove();window.__mhReady=function(){};}})();</script>
 <div class="app">
@@ -525,6 +528,8 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     de.style.setProperty("--z", { s: "0.92", m: "1", l: "1.1" }[UI.fs] || "1");
     var bg = dark ? "#000000" : "#F2F2F7";
     if (TG) { try { TG.setHeaderColor(bg); TG.setBackgroundColor(bg); if (TG.setBottomBarColor) TG.setBottomBarColor(bg); } catch (e) {} }
+    var sp = document.getElementById("mh-splash"), tm = document.querySelector('meta[name="theme-color"]');
+    if (tm && !(sp && sp.style.display === "flex" && !sp.classList.contains("mh-out"))) tm.setAttribute("content", bg);
   }
   function setUI(k, v) { UI[k] = v; try { localStorage.setItem(k === "theme" ? "mh_theme" : "mh_fs", v); } catch (e) {} applyUI(); }
   applyUI();
