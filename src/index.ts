@@ -957,7 +957,7 @@ async function clientCallback(env: Env, q: any, staff: boolean): Promise<any> {
     if (p[0] === "c") {
       const act = p[1];
       // 👑 Admin amallari
-      const adminActs = ["adm", "svl", "svs", "set", "cl", "ext", "stop", "del", "pok", "pno"];
+      const adminActs = ["adm", "svl", "svs", "set", "cl", "ext", "stop", "del"];
       if (adminActs.includes(act)) {
         if (!staff || !(await isOwner(env, userId))) return answer("🚫 Faqat asosiy admin", true);
         if (act === "adm") return show(await CL.adminScreen(env));
@@ -968,10 +968,9 @@ async function clientCallback(env: Env, q: any, staff: boolean): Promise<any> {
         if (act === "ext") return show(await CL.extendSub(env, Number(p[2]), Number(p[3]) || 30));
         if (act === "stop") return show(await CL.stopSub(env, Number(p[2])));
         if (act === "del") return show(await CL.deleteClient(env, Number(p[2])));
-        if (act === "pok") return show(await CL.approveShop(env, Number(p[2])));
-        if (act === "pno") return show(await CL.rejectShop(env, Number(p[2])));
       }
       if (act === "staff") return answer();
+      if (act === "sok" || act === "sno") return show(await CL.decideAttempt(env, userId, Number(p[2]), Number(p[3]), act === "sok"));
       if (act === "con") return show(await CL.connectScreen(env, chatId, messageId));
       if (act === "mp") {
         await env.STATE.delete(`clmpw:${chatId}`);

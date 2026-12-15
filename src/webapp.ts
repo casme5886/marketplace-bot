@@ -14,6 +14,7 @@ import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
 import { tzOffset } from "./format";
 import * as CL from "./clients";
+import { adminChat, adminThreads, userChat } from "./chat";
 import { MFO_BANK } from "./mfo";
 import { svcAccId, uzumAccounts, uzumShopsFresh, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
@@ -670,6 +671,8 @@ async function adminData(env: Env): Promise<Json> {
       bookAll,
     },
     clients: rows,
+    sec: (await CL.secLog(env)).slice(0, 30),
+    chats: await adminThreads(env),
   };
 }
 
@@ -1067,7 +1070,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
   const q = url.searchParams;
   try {
     const v = await viewer(env, user);
-    if (!["/api/me", "/api/open", "/api/shop/link", "/api/mp", "/api/lang"].includes(url.pathname) && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
+    if (!["/api/me", "/api/open", "/api/shop/link", "/api/mp", "/api/lang", "/api/chat"].includes(url.pathname) && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
     if (url.pathname === "/api/open" && body.s !== "con" && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
     switch (url.pathname) {
       case "/api/me":
@@ -1332,6 +1335,12 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         return json({ ok: true, img: await receiptImage(env, String(body.id)) });
       case "/api/receipt":
         return json({ ok: true, msg: "Chek yuborildi — admin tasdiqlagach obuna uzayadi", r: await submitReceipt(env, v.uid, Number(body.months) || 1, String(body.img ?? "")) });
+      case "/api/chat":
+        return json({ ok: true, list: await userChat(env, v.user, v.uid, typeof body.send === "string" ? body.send : undefined) });
+      case "/api/admin/chat":
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        if (!body.uid) return json({ ok: true, threads: await adminThreads(env) });
+        return json({ ok: true, ...(await adminChat(env, Number(body.uid), typeof body.send === "string" ? body.send : undefined)) });
       case "/api/admin/act":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json({ ok: true, msg: await adminAct(env, body) });
@@ -1358,7 +1367,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sc = await CL.linkShop(env, v.user, id);
         const txt = plain(sc.text ?? "");
         ordCache.delete(v.uid);
-        if (/tekshiruvga yuborildi/.test(txt)) return json({ ok: true, pending: true, msg: "So'rov yuborildi — admin tasdiqlagach do'kon ulanadi va bot xabar beradi" });
+        if (sc.admin) return json({ ok: false, admin: true, error: txt.split("\n")[0].replace(/^[🚫]\s*/u, "").trim() }, 400);
         if (/allaqachon ulangan/.test(txt)) return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });
         if (!/ulandi!/.test(txt)) return fail(txt.split("\n\nTekshiring")[0].replace(/^[❌🚫⏳❓]\s*/u, "").trim() || "Ulanmadi", 400);
         return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });

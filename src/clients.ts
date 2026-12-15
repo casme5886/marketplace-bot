@@ -18,7 +18,7 @@ import { pollAll } from "./orders";
 import { skuLine } from "./uzumfbs";
 
 type Btn = { text: string; callback_data: string; style?: string };
-export type CScreen = { text: string; reply_markup: { inline_keyboard: Btn[][] } };
+export type CScreen = { text: string; reply_markup: { inline_keyboard: Btn[][] }; admin?: boolean };
 
 export interface Client {
   uid: number;
@@ -189,7 +189,8 @@ export async function linkShop(env: Env, from: any, text: string): Promise<CScre
   const uid = Number(from.id);
   const m = text.match(/seller\/(\d{3,9})/) ?? text.match(/^\s*(\d{3,9})\s*$/);
   const again = (msg: string): CScreen => ({
-    text: msg,
+    admin: msg.includes("[ADMIN]"),
+    text: msg.replace(" [ADMIN]", ""),
     reply_markup: { inline_keyboard: [[{ text: "🔌 Ko'rsatmani qayta ko'rish", callback_data: "c:con" }], [{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] },
   });
   if (!m) return again("❓ Do'kon ID topilmadi. Faqat raqamni (masalan <code>12345</code>) yoki kabinetdagi havolani yuboring.");
@@ -197,7 +198,12 @@ export async function linkShop(env: Env, from: any, text: string): Promise<CScre
   const s = await svcSettings(env);
   if (!s.acc) return again("⏳ Xizmat hozircha sozlanmoqda.");
   const busy = await env.STATE.get(`clshop:${shopId}`);
-  if (busy && Number(busy) !== uid) return again("🚫 Bu do'kon boshqa akkauntga ulangan. Muammo bo'lsa, admin bilan bog'laning.");
+  if (busy && Number(busy) !== uid) {
+    const mine0 = await getClient(env, uid);
+    if (mine0?.shops.some((x) => x.id === shopId)) return clientHome(env, uid, `✅ Bu do'kon sizga allaqachon ulangan.`);
+    await foreignAttempt(env, shopId, Number(busy), from);
+    return again("🚫 Bu do'kon boshqa akkauntga ulangan. Admin bilan bog'laning. [ADMIN]");
+  }
   // Do'kon xizmat hisobida ko'rinadimi
   let name = "";
   try {
@@ -212,29 +218,104 @@ export async function linkShop(env: Env, from: any, text: string): Promise<CScre
       `❌ <b>${shopId}</b> do'koniga kirish huquqi hali yo'q.\n\nTekshiring:\n• raqam <code>${escapeHtml(s.phone)}</code> <b>Сотрудники</b>ga qo'shilganmi\n• rol <b>Менеджер</b>, do'kon belgilangan va saqlanganmi\n\nQo'shgandan 1–2 daqiqa o'tib ID ni qayta yuboring.`,
     );
   }
-  // 🔒 Egalikni tekshirish: xizmat raqami ko'radigan do'konni ID ni bilgan har kim ulab olmasin
-  const mine = await getClient(env, uid);
-  if (mine?.shops.some((x) => x.id === shopId)) return clientHome(env, uid, `✅ <b>${escapeHtml(name)}</b> allaqachon ulangan.`);
-  if (await isOwnerShop(env, shopId)) return again("🚫 Bu do'konni ulab bo'lmaydi.");
-  const pend = await env.STATE.get(`clpend:${shopId}`);
-  if (pend && JSON.parse(pend).uid !== uid) return again("🚫 Bu do'kon bo'yicha boshqa so'rov tekshirilmoqda. Muammo bo'lsa, admin bilan bog'laning.");
-  const who = [from.first_name, from.last_name].filter(Boolean).join(" ") + (from.username ? ` @${from.username}` : "");
-  await env.STATE.put(`clpend:${shopId}`, JSON.stringify({ uid, name, who, acc: s.acc, t: Date.now() }), { expirationTtl: 7 * 86400 });
+  // 🔒 Asosiy adminning o'z do'konlarini hech kim ulay olmaydi
+  if (await isOwnerShop(env, shopId)) return again("🚫 Bu do'konni ulab bo'lmaydi. Admin bilan bog'laning. [ADMIN]");
+  await uzumBindShop(env, shopId, s.acc);
+  let c = await getClient(env, uid);
+  const isNew = !c;
+  if (!c) c = { uid, name: [from.first_name, from.last_name].filter(Boolean).join(" ") + (from.username ? ` @${from.username}` : ""), shops: [], sub: 0, trial: false, t: Date.now() };
+  if (!c.shops.some((x) => x.id === shopId)) c.shops.push({ id: shopId, name });
+  let note = `✅ <b>${escapeHtml(name)}</b> ulandi!`;
+  if (!c.trial) grantTrial(c);
+  if (isNew) note += `\n🎁 ${TRIAL_DAYS} kunlik bepul sinov: <b>${fmtDate(c.sub)}</b> gacha. Keyin — oylik obuna.`;
+  await saveClient(env, c);
+  await env.STATE.put(`clshop:${shopId}`, String(uid));
   await env.STATE.delete(`clwait:${uid}`);
   const owner = await getOwner(env);
   if (owner) {
-    const phone = await env.STATE.get(`phone:${uid}`).catch(() => null);
-    await sendText(
-      env,
-      owner,
-      `🔐 <b>Do'kon ulash so'rovi</b>\n👤 ${escapeHtml(who)} · <code>${uid}</code>${phone ? `\n📞 ${escapeHtml(phone)}` : ""}\n🛍 <b>${escapeHtml(name)}</b> (${shopId})\n\nBu odam haqiqatan shu do'kon egasimi? Tekshirib tasdiqlang.`,
-      { reply_markup: { inline_keyboard: [[{ text: "✅ Tasdiqlash", callback_data: `c:pok:${shopId}` }, { text: "❌ Rad etish", callback_data: `c:pno:${shopId}` }]] } },
-    ).catch(() => {});
+    await sendText(env, owner, `🛎 <b>${isNew ? "Yangi mijoz" : "Mijoz do'kon qo'shdi"}</b>\n👤 ${escapeHtml(c.name)} · <code>${uid}</code>\n🛍 <b>${escapeHtml(name)}</b> (${shopId})`, {
+      reply_markup: { inline_keyboard: [[{ text: "👤 Mijozni ochish", callback_data: `c:cl:${uid}` }]] },
+    }).catch(() => {});
   }
-  return {
-    text: `⏳ <b>${escapeHtml(name)}</b> — so'rov tekshiruvga yuborildi.\n\nXavfsizlik uchun har bir do'kon egasi admin tomonidan tasdiqlanadi. Tasdiqlangach, bot sizga xabar beradi.`,
-    reply_markup: { inline_keyboard: [[{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] },
-  };
+  return clientHome(env, uid, note);
+}
+
+/* ---------- 🔐 Begona urinishlar ---------- */
+
+export interface SecEvent { id: string; shop: number; shopName: string; owner: number; ownerName: string; uid: number; who: string; phone: string; n: number; t: number; status: "pending" | "ok" | "no" }
+const SEC_KEY = "seclog";
+export async function secLog(env: Env): Promise<SecEvent[]> {
+  return JSON.parse((await env.STATE.get(SEC_KEY)) ?? "[]");
+}
+async function secSave(env: Env, list: SecEvent[]) {
+  await env.STATE.put(SEC_KEY, JSON.stringify(list.slice(0, 100)));
+}
+const fmtWhen = (ms: number) => fmtDate(ms);
+
+/** Ulangan do'konni boshqa odam ulamoqchi bo'ldi — 3-urinishda egasiga (bot) va adminga (ilova paneli) */
+async function foreignAttempt(env: Env, shopId: number, ownerUid: number, from: any) {
+  const uid = Number(from.id);
+  if (await env.STATE.get(`clblk:${shopId}:${uid}`)) return;
+  const k = `clatt:${shopId}:${uid}`;
+  const n = Number((await env.STATE.get(k)) ?? 0) + 1;
+  await env.STATE.put(k, String(n), { expirationTtl: 30 * 86400 });
+  const list = await secLog(env);
+  const ev = list.find((e) => e.shop === shopId && e.uid === uid && e.status === "pending");
+  if (ev) {
+    ev.n = n;
+    ev.t = Date.now();
+    await secSave(env, list);
+  }
+  if (n !== 3) return;
+  const owner = await getClient(env, ownerUid);
+  const shopName = owner?.shops.find((x) => x.id === shopId)?.name ?? `Do'kon ${shopId}`;
+  const who = [from.first_name, from.last_name].filter(Boolean).join(" ") + (from.username ? ` @${from.username}` : "");
+  const phone = (await env.STATE.get(`phone:${uid}`)) ?? "";
+  const e: SecEvent = { id: `${shopId}-${uid}-${Date.now()}`, shop: shopId, shopName, owner: ownerUid, ownerName: owner?.name ?? String(ownerUid), uid, who, phone, n, t: Date.now(), status: "pending" };
+  list.unshift(e);
+  await secSave(env, list);
+  await sendText(
+    env,
+    ownerUid,
+    [
+      "⚠️ <b>Kimdir do'koningizga kirmoqchi</b>",
+      "",
+      `🛍 Do'kon: <b>${escapeHtml(shopName)}</b> (${shopId})`,
+      `👤 Ism: <b>${escapeHtml(who || "—")}</b>`,
+      `📞 Raqam: <b>${escapeHtml(phone || "ko'rsatilmagan")}</b>`,
+      `🆔 Telegram ID: <code>${uid}</code>`,
+      `🕒 Vaqt: <b>${fmtWhen(e.t)}</b> · ${n} marta urindi`,
+      "",
+      "Bu odamga do'koningizni ko'rishga ruxsat berasizmi? (masalan, xodimingiz bo'lsa)",
+    ].join("\n"),
+    { reply_markup: { inline_keyboard: [[{ text: "✅ Tasdiqlash", callback_data: `c:sok:${shopId}:${uid}` }, { text: "❌ Rad etish", callback_data: `c:sno:${shopId}:${uid}` }]] } },
+  ).catch(() => {});
+}
+
+/** Do'kon egasi begona urinish bo'yicha qaror qildi */
+export async function decideAttempt(env: Env, ownerUid: number, shopId: number, uid: number, ok: boolean): Promise<CScreen> {
+  const home: CScreen["reply_markup"] = { inline_keyboard: [[{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] };
+  if ((await env.STATE.get(`clshop:${shopId}`)) !== String(ownerUid)) return { text: "🚫 Bu do'kon sizga tegishli emas.", reply_markup: home };
+  const list = await secLog(env);
+  const ev = list.find((e) => e.shop === shopId && e.uid === uid && e.status === "pending");
+  if (!ev) return { text: "ℹ️ Bu so'rov allaqachon ko'rib chiqilgan.", reply_markup: home };
+  ev.status = ok ? "ok" : "no";
+  await secSave(env, list);
+  await env.STATE.delete(`clatt:${shopId}:${uid}`);
+  if (ok) {
+    let c = await getClient(env, uid);
+    if (!c) {
+      c = { uid, name: ev.who, shops: [], sub: 0, trial: false, t: Date.now() };
+      grantTrial(c);
+    }
+    if (!c.shops.some((x) => x.id === shopId)) c.shops.push({ id: shopId, name: ev.shopName });
+    await saveClient(env, c);
+    await sendText(env, uid, `✅ Do'kon egasi ruxsat berdi: <b>${escapeHtml(ev.shopName)}</b> endi sizda ham ko'rinadi.`).catch(() => {});
+    return { text: `✅ ${escapeHtml(ev.who)} ga <b>${escapeHtml(ev.shopName)}</b> ni ko'rishga ruxsat berildi.`, reply_markup: home };
+  }
+  await env.STATE.put(`clblk:${shopId}:${uid}`, "1");
+  await sendText(env, uid, `⛔ <b>${escapeHtml(ev.shopName)}</b> do'koniga kirish rad etildi. Savol bo'lsa, admin bilan bog'laning.`).catch(() => {});
+  return { text: `❌ Rad etildi. ${escapeHtml(ev.who)} bu do'konga kira olmaydi.`, reply_markup: home };
 }
 
 /** Do'kon asosiy adminning o'z profillarida bormi (bunday do'konni mijoz ulay olmaydi) */
@@ -245,41 +326,6 @@ async function isOwnerShop(env: Env, shopId: number): Promise<boolean> {
     } catch {}
   }
   return false;
-}
-
-/** 👑 Admin so'rovni tasdiqladi — do'kon mijozga ulanadi */
-export async function approveShop(env: Env, shopId: number): Promise<CScreen> {
-  const back = (t: string): CScreen => ({ text: t, reply_markup: { inline_keyboard: [[{ text: "👥 Mijozlar", callback_data: "c:adm" }]] } });
-  const raw = await env.STATE.get(`clpend:${shopId}`);
-  if (!raw) return back("ℹ️ So'rov topilmadi (allaqachon ko'rib chiqilgan yoki muddati o'tgan).");
-  const pr: { uid: number; name: string; who: string; acc: string } = JSON.parse(raw);
-  const busy = await env.STATE.get(`clshop:${shopId}`);
-  if (busy && Number(busy) !== pr.uid) return back("🚫 Bu do'kon allaqachon boshqa mijozga ulangan.");
-  const uid = pr.uid, name = pr.name;
-  await uzumBindShop(env, shopId, pr.acc);
-  let c = await getClient(env, uid);
-  const isNew = !c;
-  if (!c) c = { uid, name: pr.who, shops: [], sub: 0, trial: false, t: Date.now() };
-  if (!c.shops.some((x) => x.id === shopId)) c.shops.push({ id: shopId, name });
-  let note = `✅ <b>${escapeHtml(name)}</b> ulandi!`;
-  if (!c.trial) grantTrial(c);
-  if (isNew) note += `\n🎁 ${TRIAL_DAYS} kunlik bepul sinov: <b>${fmtDate(c.sub)}</b> gacha. Keyin — oylik obuna.`;
-  await saveClient(env, c);
-  await env.STATE.put(`clshop:${shopId}`, String(uid));
-  await env.STATE.delete(`clpend:${shopId}`);
-  await sendText(env, uid, note, { reply_markup: { inline_keyboard: [[{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] } }).catch(() => {});
-  return back(`✅ Tasdiqlandi: <b>${escapeHtml(name)}</b> (${shopId}) → ${escapeHtml(pr.who)}`);
-}
-
-/** 👑 Admin so'rovni rad etdi */
-export async function rejectShop(env: Env, shopId: number): Promise<CScreen> {
-  const raw = await env.STATE.get(`clpend:${shopId}`);
-  await env.STATE.delete(`clpend:${shopId}`);
-  if (raw) {
-    const pr = JSON.parse(raw);
-    await sendText(env, pr.uid, `❌ <b>${escapeHtml(pr.name)}</b> do'konini ulash so'rovi rad etildi. Savol bo'lsa, admin bilan bog'laning.`).catch(() => {});
-  }
-  return { text: `❌ Rad etildi (${shopId}).`, reply_markup: { inline_keyboard: [[{ text: "👥 Mijozlar", callback_data: "c:adm" }]] } };
 }
 
 export async function clientShopsScreen(env: Env, uid: number): Promise<CScreen> {

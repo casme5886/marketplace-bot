@@ -691,7 +691,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       headers: Object.assign({ "x-init-data": initData }, DEV ? { "x-dev-key": DEV.key, "x-dev-uid": DEV.uid } : {}, body ? { "content-type": "application/json" } : {}),
       body: body ? JSON.stringify(body) : undefined
     }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok) throw new Error(j.error || "Xato");
+      if (!j.ok) { var er = new Error(j.error || "Xato"); er.j = j; throw er; }
       return j;
     });
   }
@@ -706,12 +706,16 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
 
   var TABS = [["home", "Asosiy", "home"], ["orders", "Buyurtmalar", "box"], ["new", "Yangi", "plus"], ["tasks", "Vazifalar", "list"], ["profile", "Profil", "user"]];
   var ATABS = [["dash", "Panel", "chart"], ["clients", "Mijozlar", "user"], ["pay", "Cheklar", "card"], ["set", "Sozlamalar", "gear"], ["exit", "Chiqish", "exit"]];
+  function admBadge() {
+    if (!S.adm || !S.adm.chats) return 0;
+    return S.adm.chats.reduce(function (x, c) { return x + (c.unread || 0); }, 0) + (S.adm.sec || []).filter(function (e) { return e.status === "pending"; }).length;
+  }
   function renderNav() {
     if (S.tab === "admin") {
       var pend = S.adm && S.adm.receipts ? S.adm.receipts.filter(function (r) { return r.status === "pending"; }).length : 0;
       document.getElementById("nav").innerHTML = ATABS.map(function (t) {
         var on = S.admTab === t[0];
-        return '<button type="button" data-atab="' + t[0] + '" class="' + (on ? "on" : "") + '"' + (on ? ' aria-current="page"' : "") + ">" + ic(t[2]) + t[1] + (t[0] === "pay" && pend ? "<em>" + pend + "</em>" : "") + "</button>";
+        return '<button type="button" data-atab="' + t[0] + '" class="' + (on ? "on" : "") + '"' + (on ? ' aria-current="page"' : "") + ">" + ic(t[2]) + t[1] + (t[0] === "pay" && pend ? "<em>" + pend + "</em>" : "") + (t[0] === "dash" && admBadge() ? "<em>" + admBadge() + "</em>" : "") + "</button>";
       }).join("");
       return;
     }
@@ -726,7 +730,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (ab) {
       var at = ab.getAttribute("data-atab");
       if (at === "exit") return go("profile");
-      S.admTab = at; window.scrollTo(0, 0); render();
+      S.admTab = at; S.admChat = null; window.scrollTo(0, 0); render();
       if (at === "dash" || at === "pay") loadAdmin();
       return;
     }
@@ -2405,9 +2409,33 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (d.hlink) {
       var rawId = (document.getElementById("hsid") || {}).value || "", mU = rawId.match(/seller\/(\d{3,9})/), sid = mU ? mU[1] : rawId.replace(/\D/g, "");
       if (!sid) { toast("Do'kon ID ni kiriting"); return true; }
+      S.hsidV = rawId;
       b.disabled = true; b.textContent = "Tekshirilmoqda…";
-      api("shop/link", { id: sid }).then(function (j) { haptic("success"); toast((j.pending ? "⏳ " : "✅ ") + j.msg); if (j.pending) { b.disabled = false; b.textContent = "Ulash"; } S.orders = null; loadMe(); })
-        .catch(function (e) { haptic("error"); toast(e.message); b.disabled = false; b.textContent = "Ulash"; });
+      api("shop/link", { id: sid }).then(function (j) { haptic("success"); toast("✅ " + j.msg); S.hlErr = ""; S.hsidV = ""; S.orders = null; loadMe(); })
+        .catch(function (e) {
+          haptic("error"); b.disabled = false; b.textContent = "Ulash";
+          if (e.j && e.j.admin) { S.hlErr = e.message; S.hc.open = true; render(); hcLoad(); var ce = document.getElementById("hcin"); if (ce) ce.scrollIntoView({ block: "center" }); }
+          else toast(e.message);
+        });
+      return true;
+    }
+    if (d.hcopen) { S.hsidV = (document.getElementById("hsid") || {}).value || S.hsidV; S.hc.open = true; render(); hcLoad(); return true; }
+    if (d.hcsend) {
+      var hin = document.getElementById("hcin"), hx = hin ? hin.value.trim() : "";
+      if (!hx || S.hc.busy) return true;
+      S.hc.busy = true; b.disabled = true;
+      api("chat", { send: hx }).then(function (j) { hin.value = ""; S.hc.list = j.list; hcPaint(); haptic("success"); })
+        .catch(function (e) { toast(e.message); }).then(function () { S.hc.busy = false; b.disabled = false; });
+      return true;
+    }
+    if (d.acopen) { S.admChat = { uid: Number(d.acopen), thread: null, list: null }; window.scrollTo(0, 0); render(); acLoad(Number(d.acopen)); return true; }
+    if (d.acback) { S.admChat = null; render(); loadAdmin(); return true; }
+    if (d.acsend) {
+      var ain = document.getElementById("acin"), ax = ain ? ain.value.trim() : "";
+      if (!ax || !S.admChat) return true;
+      b.disabled = true;
+      api("admin/chat", { uid: S.admChat.uid, send: ax }).then(function (j) { ain.value = ""; S.admChat.list = j.list; S.admChat.thread = j.thread; acPaint(); haptic("success"); })
+        .catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
       return true;
     }
     if (d.hconn) { S.mpf = d.hconn; go("profile"); var mi = document.getElementById("mpa"); if (mi) { mi.scrollIntoView({ block: "center" }); mi.focus(); } return true; }
@@ -2852,6 +2880,47 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
   }
 
   /* ---------- 🛡 Admin panel ---------- */
+
+  /* ---------- 💬 Admin bilan chat (do'kon ulash ostida) ---------- */
+  S.hc = { open: false, list: null, busy: false };
+  function hcMsgs(list, mine) {
+    if (!list) return '<div class="muted" style="text-align:center;padding:10px">Yuklanmoqda…</div>';
+    if (!list.length) return '<div class="muted" style="text-align:center;padding:10px">Savolingizni yozing — admin shu yerda javob beradi.</div>';
+    return list.map(function (m) {
+      var me = m.f === mine;
+      return '<div style="align-self:' + (me ? "flex-end" : "flex-start") + ';max-width:82%;padding:8px 12px;border-radius:16px;' + (me ? "background:var(--acc);color:#fff;border-bottom-right-radius:6px" : "background:var(--soft);color:var(--ink);border-bottom-left-radius:6px") + ';font-size:14px;line-height:1.4;white-space:pre-wrap;word-break:break-word">' + esc(m.x) + '<div style="font-size:10.5px;opacity:.7;margin-top:2px;text-align:right">' + ago(m.t) + "</div></div>";
+    }).join("");
+  }
+  function hcHtml() {
+    if (!S.hc.open) return '<button type="button" class="btn" data-hcopen="1" style="border-radius:999px">💬 Admin bilan yozishish</button>';
+    return '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:14px">💬 Admin bilan chat</b>' +
+      '<div id="hcmsgs" class="col" style="gap:6px;max-height:300px;overflow:auto;padding:2px">' + hcMsgs(S.hc.list, "u") + "</div>" +
+      '<div class="row" style="gap:8px;align-items:flex-end"><textarea id="hcin" class="inp" rows="1" maxlength="1500" placeholder="Xabar yozing…" style="padding:12px 14px;resize:none;min-height:46px"></textarea>' +
+      '<button type="button" class="btn dark" data-hcsend="1" style="border-radius:999px;flex:none">Yuborish</button></div></div>';
+  }
+  function hcPaint() {
+    var el = document.getElementById("hcmsgs");
+    if (!el) return;
+    el.innerHTML = hcMsgs(S.hc.list, "u");
+    el.scrollTop = el.scrollHeight;
+  }
+  function hcLoad() {
+    return api("chat").then(function (j) { S.hc.list = j.list; hcPaint(); }).catch(function () {});
+  }
+  setInterval(function () { if (S.hc.open && document.getElementById("hcmsgs") && !document.hidden) hcLoad(); }, 8000);
+
+  /* Admin panel: chatlar */
+  S.admChat = null;
+  function acPaint() {
+    var el = document.getElementById("acmsgs");
+    if (!el || !S.admChat) return;
+    el.innerHTML = hcMsgs(S.admChat.list, "a");
+    el.scrollTop = el.scrollHeight;
+  }
+  function acLoad(uid) {
+    return api("admin/chat", { uid: uid }).then(function (j) { S.admChat = { uid: uid, thread: j.thread, list: j.list }; if (document.getElementById("acmsgs")) acPaint(); else render(); }).catch(function (e) { toast(e.message); });
+  }
+  setInterval(function () { if (S.admChat && document.getElementById("acmsgs") && !document.hidden) acLoad(S.admChat.uid); }, 8000);
   S.adm = null; S.admQ = "";
   function loadAdmin() {
     return api("admin").then(function (j) { S.adm = j; render(); }).catch(function (e) { S.adm = { err: e.message }; render(); });
@@ -2864,8 +2933,28 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (!a) return h + '<div class="skel"></div><div class="skel"></div>';
     if (a.err) return h + '<div class="warn">' + esc(a.err) + "</div>";
     var pend = (a.receipts || []).filter(function (r) { return r.status === "pending"; });
+    if (S.admTab === "dash" && S.admChat) {
+      var th = S.admChat.thread || {};
+      return '<button type="button" class="chip" data-acback="1" style="align-self:flex-start">← Panel</button>' + header("💬 " + esc(th.name || ("ID " + S.admChat.uid)), (th.phone ? esc(th.phone) + " · " : "") + "ID " + S.admChat.uid) +
+        '<div class="card col" style="gap:8px"><div id="acmsgs" class="col" style="gap:6px;max-height:55vh;overflow:auto;padding:2px">' + hcMsgs(S.admChat.list, "a") + "</div>" +
+        '<div class="row" style="gap:8px;align-items:flex-end"><textarea id="acin" class="inp" rows="1" maxlength="1500" placeholder="Javob yozing…" style="padding:12px 14px;resize:none;min-height:46px"></textarea>' +
+        '<button type="button" class="btn dark" data-acsend="1" style="border-radius:999px;flex:none">Yuborish</button></div></div>';
+    }
     if (S.admTab === "dash") {
       var t = a.totals;
+      var secP = (a.sec || []).filter(function (e) { return e.status === "pending"; });
+      if ((a.sec || []).length) h += '<div class="card col" style="gap:10px' + (secP.length ? ';border-color:var(--red-line);background:var(--red-soft)' : "") + '"><b style="font-size:14px">🔐 Begona kirish urinishlari' + (secP.length ? " · " + secP.length + " ta kutilmoqda" : "") + "</b>" +
+        (a.sec || []).slice(0, 10).map(function (e) {
+          var st = e.status === "pending" ? '<span class="pill bad">Egasi javob bermadi</span>' : e.status === "ok" ? '<span class="pill">Egasi ruxsat berdi</span>' : '<span class="pill bad">Egasi rad etdi</span>';
+          return '<div class="col" style="gap:3px;padding-top:8px;border-top:1px solid var(--line)"><div class="row" style="gap:8px"><span class="grow"><b style="font-size:14px">' + esc(e.who || "Noma\'lum") + "</b><small>" + (e.phone ? esc(e.phone) + " · " : "") + "ID " + e.uid + "</small></span>" + st + "</div>" +
+            '<small class="muted">🛍 ' + esc(e.shopName) + " (" + e.shop + ") · egasi: " + esc(e.ownerName) + "</small><small class=\"muted\">🕒 " + fmtD(e.t) + " " + new Date(Number(e.t) + 5 * 3600e3).toISOString().slice(11, 16) + " · " + e.n + " marta urindi</small>" +
+            '<button type="button" class="chip" data-acopen="' + e.uid + '" style="align-self:flex-start">💬 Yozish</button></div>';
+        }).join("") + "</div>";
+      var chs = a.chats || [];
+      if (chs.length) h += '<div class="card col" style="gap:4px"><b style="font-size:14px">💬 Mijozlar xabarlari</b>' + chs.slice(0, 15).map(function (c) {
+        return '<button type="button" class="shoprow" data-acopen="' + c.uid + '" style="padding:10px 2px"><span class="grow"><b style="font-size:14px">' + esc(c.name) + '</b><small style="display:block;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(c.last) + "</small></span>" +
+          (c.unread ? '<span class="tcnt has">' + c.unread + "</span>" : '<small class="muted">' + ago(c.t) + "</small>") + "</button>";
+      }).join("") + "</div>";
       var tile = function (n, l, go) { return '<button type="button" class="tile"' + (go ? ' data-atab2="' + go + '"' : "") + "><b>" + n + "</b><span>" + l + "</span></button>"; };
       if (pend.length) h += '<button type="button" class="link" data-atab2="pay" style="border-color:var(--amb)"><span class="ic amb">' + ic("card") + '</span><span class="grow"><b>' + pend.length + ' ta chek tasdiqlashni kutmoqda</b><small>Ko\'rish va tasdiqlash</small></span>' + ic("chev", 18) + "</button>";
       if (!a.svc.acc) h += '<div class="warn">Xizmat hisobi tanlanmagan — mijozlar do\'kon ulay olmaydi. Bot chatida: 🛎 Slot xizmati.</div>';
@@ -3165,9 +3254,10 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       ]);
       h += '<div class="card col" style="gap:10px;border:0;border-radius:22px;padding:18px;box-shadow:0 8px 24px rgba(76,29,149,.10);background:linear-gradient(180deg,#F7F3FF,var(--card))"><b style="font-size:16px">' + (on.uzum ? "➕ Yana do'kon qo'shish" : "🔗 Uzum do'konini ulash") + '</b>' +
         (on.uzum ? '<div class="col" style="gap:6px">' + me.shops.map(function (x) { return '<div class="row" style="gap:10px">' + mark("uzum", 24) + '<span class="grow"><b style="font-size:14px">' + esc(x.name) + '</b></span><small style="color:var(--acc-ink);font-weight:600">✓ ID ' + x.id + "</small></div>"; }).join("") + "</div>" : "") +
-        '<label class="lbl" for="hsid">Do\'kon ID</label><input class="inp" id="hsid" inputmode="numeric" autocomplete="off" placeholder="123456 yoki kabinet havolasi">' +
+        '<label class="lbl" for="hsid">Do\'kon ID</label><input class="inp" id="hsid" inputmode="numeric" autocomplete="off" placeholder="123456 yoki kabinet havolasi" value="' + esc(S.hsidV || "") + '">' +
         '<button type="button" class="btn dark" style="min-height:50px;border-radius:999px" data-hlink="1">Ulash</button>' +
-        '<small class="muted">Avval 1–2-qadamni bajaring, aks holda bot do\'koningizni ko\'ra olmaydi.</small></div>';
+        (S.hlErr ? '<div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--red-soft);border:1px solid var(--red-line);color:var(--red);font-size:14px;font-weight:600;line-height:1.4"><span aria-hidden="true">⛔</span><span>' + esc(S.hlErr) + '<br><span style="font-weight:500">Admin bilan bog\'laning — pastdagi chatga yozing.</span></span></div>' : "") +
+        '<small class="muted">Avval 1–2-qadamni bajaring, aks holda bot do\'koningizni ko\'ra olmaydi.</small>' + hcHtml() + '</div>';
       h += feats([
         "Slotlar",
         ["🎯", "FBO slotni avtomatik olish", "Nakladnoy va sanani tanlang — bo'sh slot chiqishi bilan bot band qiladi.", "t1"],
