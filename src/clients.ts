@@ -221,6 +221,11 @@ export async function linkShop(env: Env, from: any, text: string): Promise<CScre
   // 🔒 Asosiy adminning o'z do'konlarini hech kim ulay olmaydi
   if (await isOwnerShop(env, shopId)) return again("🚫 Bu do'konni ulab bo'lmaydi. Admin bilan bog'laning. [ADMIN]");
   const who = [from.first_name, from.last_name].filter(Boolean).join(" ") + (from.username ? ` @${from.username}` : "");
+  // Allaqachon o'ziga ulangan — qayta «ulandi» demaymiz
+  if (busy === String(uid)) {
+    const mc = await getClient(env, uid);
+    if (mc?.shops.some((x) => x.id === shopId)) return clientHome(env, uid, `✅ <b>${escapeHtml(name)}</b> allaqachon ulangan.`);
+  }
   // 🔁 Ilgari ulangan va uzilgan do'kon — qayta ulash faqat admin ruxsati bilan
   if (busy !== String(uid) && (await env.STATE.get(`clever:${shopId}`))) {
     await relinkRequest(env, shopId, name, s.acc, uid, who);
@@ -641,7 +646,10 @@ export async function deleteClient(env: Env, uid: number): Promise<CScreen> {
   const c = await getClient(env, uid);
   if (c) {
     await dropWatches(env, c);
-    for (const s of c.shops) await env.STATE.delete(`clshop:${s.id}`);
+    for (const s of c.shops) {
+      await env.STATE.delete(`clshop:${s.id}`);
+      await env.STATE.put(`clever:${s.id}`, String(uid));
+    }
     await env.STATE.delete(`cl:${uid}`);
   }
   return adminScreen(env, `🗑 ${c ? escapeHtml(c.name) : "Mijoz"} o'chirildi.`);
@@ -657,6 +665,7 @@ export async function unlinkShop(env: Env, uid: number, shopId: number): Promise
   c.shops = c.shops.filter((x) => x.id !== shopId);
   await saveClient(env, c);
   if ((await env.STATE.get(`clshop:${shopId}`)) === String(uid)) await env.STATE.delete(`clshop:${shopId}`);
+  await env.STATE.put(`clever:${shopId}`, String(uid)); // qayta ulash — faqat admin ruxsati bilan
   const owner = await getOwner(env);
   if (owner) await sendText(env, owner, `🔌 <b>Mijoz do'konni uzdi</b>\n👤 ${escapeHtml(c.name)} · <code>${uid}</code>\n🛍 ${escapeHtml(s.name)} (${shopId})`).catch(() => {});
   return s.name;
