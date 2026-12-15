@@ -48,6 +48,8 @@ const B: Record<string, Record<Lang, string>> = {
     zh: "📱 <b>MarketHub</b>\n\n所有操作都在<b>应用</b>中完成：抢仓位、FBS 发货、订单、标签、统计。\n\n🔔 此聊天只接收通知。",
   },
   openApp: { uz: "📱 Ilovani ochish", ru: "📱 Открыть приложение", zh: "📱 打开应用" },
+  refresh: { uz: "🔄 Botni yangilash", ru: "🔄 Обновить бота", zh: "🔄 刷新机器人" },
+  refreshed: { uz: "✅ Yangilandi", ru: "✅ Обновлено", zh: "✅ 已刷新" },
   openIn: { uz: "📱 Ilovada ochish", ru: "📱 Открыть в приложении", zh: "📱 在应用中打开" },
 };
 export const bt = (l: Lang, k: keyof typeof B | string) => (B[k] ?? {})[l] ?? B[k]?.uz ?? k;

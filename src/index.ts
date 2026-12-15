@@ -89,7 +89,9 @@ async function appHome(env: Env, chatId: number): Promise<boolean> {
   const prev = Number(await env.STATE.get(`apph:${chatId}`));
   if (prev) await tg(env, "deleteMessage", { chat_id: chatId, message_id: prev }).catch(() => {});
   const lang = await getLang(env, chatId);
-  const r = await sendText(env, chatId, bt(lang, "home"), { reply_markup: { inline_keyboard: [[{ text: bt(lang, "openApp"), style: "success", web_app: { url } } as any]] } });
+  const r = await sendText(env, chatId, bt(lang, "home"), {
+    reply_markup: { inline_keyboard: [[{ text: bt(lang, "openApp"), style: "success", web_app: { url } } as any], [{ text: bt(lang, "refresh"), callback_data: "apprf" }]] },
+  });
   await env.STATE.put(`apph:${chatId}`, String(r.message_id));
   return true;
 }
@@ -786,6 +788,17 @@ async function handleCallback(env: Env, q: any): Promise<any> {
   const userId: number = q.from.id;
   const chatId: number = q.message.chat.id;
   if (String(q.data ?? "").startsWith("lang:")) return onLangPick(env, q);
+  if (q.data === "apprf") {
+    // 🔄 Botni yangilash: eski pastki klaviaturani olib tashlab, yangi bosh xabar yuboramiz
+    const chatId: number = q.message.chat.id;
+    const lang = await getLang(env, chatId);
+    await tg(env, "answerCallbackQuery", { callback_query_id: q.id, text: bt(lang, "refreshed") }).catch(() => {});
+    await sendText(env, chatId, "🔄", { reply_markup: { remove_keyboard: true } })
+      .then((r) => tg(env, "deleteMessage", { chat_id: chatId, message_id: r.message_id }).catch(() => {}))
+      .catch(() => {});
+    if (!(await appHome(env, chatId))) await showMenu(env, chatId, q.message.message_id);
+    return;
+  }
   const staff = await isAuthorized(env, userId);
   if (!staff || String(q.data ?? "").startsWith("c:")) return clientCallback(env, q, staff);
   await rememberUser(env, q.from);
