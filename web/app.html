@@ -443,6 +443,36 @@ html[data-theme=dark] .tbtn{background:#14381F;color:#4ADE80}
 .cfm-yes{background:var(--acc);color:#fff}
 .cfm-yes.red{background:var(--red);color:#fff}
 @media (prefers-reduced-motion:reduce){.cfm,.cfm-box{transition:none}}
+
+/* 💬 Chat */
+textarea.inp{width:100%;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
+.chatv{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.chhead{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.chhead b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chhead small{display:block;font-size:12.5px;color:var(--mute)}
+.chback{border:0;background:var(--soft);color:var(--ink);width:36px;height:36px;border-radius:50%;font-size:26px;line-height:1;padding:0 0 3px;flex:none}
+.chav{width:40px;height:40px;border-radius:50%;background:var(--hero);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;flex:none}
+.chmsgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px 8px;display:flex;flex-direction:column;gap:4px}
+.chempty{margin:auto;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center;color:var(--mute);font-size:14px;max-width:260px}
+.chempty b{color:var(--ink);font-size:16px}
+.chsep{text-align:center;margin:10px 0 6px}.chsep span{font-size:12px;color:var(--mute);background:var(--soft);padding:3px 10px;border-radius:999px}
+.chb{max-width:80%;padding:7px 11px 5px;border-radius:18px;font-size:15px;line-height:1.38;word-break:break-word;display:flex;flex-direction:column;gap:2px}
+.chb.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:6px}
+.chb.they{align-self:flex-start;background:var(--card);color:var(--ink);border:1px solid var(--line);border-bottom-left-radius:6px}
+.chb .cht{white-space:pre-wrap}
+.chb small{font-size:10.5px;opacity:.7;align-self:flex-end}
+.chb.pic{padding:4px 4px 3px}
+.chimg{display:block;max-width:240px;width:100%;min-height:80px;border-radius:14px;background:rgba(0,0,0,.08);object-fit:cover;cursor:zoom-in}
+.chb.pic small{padding:0 6px 2px}
+.chprev{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--card);border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+.chprev img{width:48px;height:48px;object-fit:cover;border-radius:10px}
+.chprev button{border:0;background:var(--soft);color:var(--ink);width:30px;height:30px;border-radius:50%}
+.chbar{display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.chbar textarea{flex:1;resize:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:20px;padding:10px 14px;font-size:15px;line-height:1.35;min-height:42px;max-height:120px;font-family:inherit}
+.chatt{width:42px;height:42px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none;cursor:pointer}
+.chsend{width:42px;height:42px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:18px;flex:none}
+.chview{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:16px}
+.chview img{max-width:100%;max-height:100%;border-radius:8px}
 </style>
 </head>
 <body>
@@ -2414,35 +2444,18 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       api("shop/link", { id: sid }).then(function (j) { haptic("success"); toast("✅ " + j.msg); S.hlErr = ""; S.hsidV = ""; S.orders = null; loadMe(); })
         .catch(function (e) {
           haptic("error"); b.disabled = false; b.textContent = "Ulash";
-          if (e.j && e.j.admin) { S.hlErr = e.message; S.hc.open = true; render(); hcLoad(); var ce = document.getElementById("hcin"); if (ce) ce.scrollIntoView({ block: "center" }); }
+          if (e.j && e.j.admin) { S.hlErr = e.message; render(); var ce = document.querySelector("[data-hcopen]"); if (ce) ce.scrollIntoView({ block: "center" }); }
           else toast(e.message);
         });
       return true;
     }
-    if (d.hcopen) { S.hsidV = (document.getElementById("hsid") || {}).value || S.hsidV; S.hc.open = true; render(); hcLoad(); return true; }
-    if (d.hcsend) {
-      var hin = document.getElementById("hcin"), hx = hin ? hin.value.trim() : "";
-      if (!hx || S.hc.busy) return true;
-      S.hc.busy = true; b.disabled = true;
-      api("chat", { send: hx }).then(function (j) { hin.value = ""; S.hc.list = j.list; hcPaint(); haptic("success"); })
-        .catch(function (e) { toast(e.message); }).then(function () { S.hc.busy = false; b.disabled = false; });
-      return true;
-    }
+    if (d.hcopen) { S.hsidV = (document.getElementById("hsid") || {}).value || S.hsidV; openChat("u"); return true; }
     if (d.relok || d.relno) {
       b.disabled = true;
       api("admin/relink", { id: d.relok || d.relno, ok: !!d.relok }).then(function (j) { haptic("success"); toast(j.msg); loadAdmin(); }).catch(function (e) { toast(e.message); b.disabled = false; });
       return true;
     }
-    if (d.acopen) { S.admChat = { uid: Number(d.acopen), thread: null, list: null }; window.scrollTo(0, 0); render(); acLoad(Number(d.acopen)); return true; }
-    if (d.acback) { S.admChat = null; render(); loadAdmin(); return true; }
-    if (d.acsend) {
-      var ain = document.getElementById("acin"), ax = ain ? ain.value.trim() : "";
-      if (!ax || !S.admChat) return true;
-      b.disabled = true;
-      api("admin/chat", { uid: S.admChat.uid, send: ax }).then(function (j) { ain.value = ""; S.admChat.list = j.list; S.admChat.thread = j.thread; acPaint(); haptic("success"); })
-        .catch(function (e) { toast(e.message); }).then(function () { b.disabled = false; });
-      return true;
-    }
+    if (d.acopen) { openChat("a", Number(d.acopen)); return true; }
     if (d.hconn) { S.mpf = d.hconn; go("profile"); var mi = document.getElementById("mpa"); if (mi) { mi.scrollIntoView({ block: "center" }); mi.focus(); } return true; }
     if (d.hmp) { S.helpMp = d.hmp; render(); return true; }
     if (d.atab2) { S.admTab = d.atab2; window.scrollTo(0, 0); render(); return true; }
@@ -2886,46 +2899,112 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
 
   /* ---------- 🛡 Admin panel ---------- */
 
-  /* ---------- 💬 Admin bilan chat (do'kon ulash ostida) ---------- */
-  S.hc = { open: false, list: null, busy: false };
-  function hcMsgs(list, mine) {
-    if (!list) return '<div class="muted" style="text-align:center;padding:10px">Yuklanmoqda…</div>';
-    if (!list.length) return '<div class="muted" style="text-align:center;padding:10px">Savolingizni yozing — admin shu yerda javob beradi.</div>';
-    return list.map(function (m) {
-      var me = m.f === mine;
-      return '<div style="align-self:' + (me ? "flex-end" : "flex-start") + ';max-width:82%;padding:8px 12px;border-radius:16px;' + (me ? "background:var(--acc);color:#fff;border-bottom-right-radius:6px" : "background:var(--soft);color:var(--ink);border-bottom-left-radius:6px") + ';font-size:14px;line-height:1.4;white-space:pre-wrap;word-break:break-word">' + esc(m.x) + '<div style="font-size:10.5px;opacity:.7;margin-top:2px;text-align:right">' + ago(m.t) + "</div></div>";
+  /* ---------- 💬 Chat (mijoz ↔ admin) — to'liq ekran, messenjer kabi ---------- */
+  S.hc = { open: false };
+  var CH = null, CIMG = {};
+  function hcHtml() {
+    return '<button type="button" class="btn" data-hcopen="1" style="border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px">💬 Admin bilan chat</button>';
+  }
+  function chDay(t) { var d = new Date(Number(t) + 5 * 3600e3); return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); }
+  function chMsgs() {
+    if (!CH.list) return '<div class="chempty">Yuklanmoqda…</div>';
+    if (!CH.list.length) return '<div class="chempty"><div style="font-size:40px">👋</div><b>' + (CH.mode === "u" ? "Assalomu alaykum!" : "Suhbat bo'sh") + "</b><span>" + (CH.mode === "u" ? "Savolingizni yozing yoki rasm yuboring — admin shu yerda javob beradi." : "Birinchi xabarni yozing.") + "</span></div>";
+    var mine = CH.mode, last = "";
+    return CH.list.map(function (m) {
+      var me = m.f === mine, d = fmtD(m.t), sep = "";
+      if (d !== last) { sep = '<div class="chsep"><span>' + d + "</span></div>"; last = d; }
+      var img = m.img ? '<img class="chimg" data-cimg="' + esc(m.img) + '" alt="Rasm"' + (CIMG[m.img] ? ' src="' + CIMG[m.img] + '"' : "") + ">" : "";
+      return sep + '<div class="chb ' + (me ? "me" : "they") + (m.img && !m.x ? " pic" : "") + '">' + img + (m.x ? '<div class="cht">' + esc(m.x) + "</div>" : "") + '<small>' + chDay(m.t) + "</small></div>";
     }).join("");
   }
-  function hcHtml() {
-    if (!S.hc.open) return '<button type="button" class="btn" data-hcopen="1" style="border-radius:999px">💬 Admin bilan yozishish</button>';
-    return '<div class="col" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:14px">💬 Admin bilan chat</b>' +
-      '<div id="hcmsgs" class="col" style="gap:6px;max-height:300px;overflow:auto;padding:2px">' + hcMsgs(S.hc.list, "u") + "</div>" +
-      '<div class="row" style="gap:8px;align-items:flex-end"><textarea id="hcin" class="inp" rows="1" maxlength="1500" placeholder="Xabar yozing…" style="padding:12px 14px;resize:none;min-height:46px"></textarea>' +
-      '<button type="button" class="btn dark" data-hcsend="1" style="border-radius:999px;flex:none">Yuborish</button></div></div>';
+  function chPaint(stick) {
+    var el = document.getElementById("chmsgs");
+    if (!el || !CH) return;
+    var atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    el.innerHTML = chMsgs();
+    [].forEach.call(el.querySelectorAll("img[data-cimg]:not([src])"), function (im) {
+      var id = im.getAttribute("data-cimg");
+      api("chat/img", { id: id }).then(function (j) { CIMG[id] = j.data; im.src = j.data; if (atEnd || stick) el.scrollTop = el.scrollHeight; }).catch(function () {});
+    });
+    if (atEnd || stick) el.scrollTop = el.scrollHeight;
   }
-  function hcPaint() {
-    var el = document.getElementById("hcmsgs");
-    if (!el) return;
-    el.innerHTML = hcMsgs(S.hc.list, "u");
-    el.scrollTop = el.scrollHeight;
+  function chLoad(stick) {
+    if (!CH) return Promise.resolve();
+    var p = CH.mode === "u" ? api("chat") : api("admin/chat", { uid: CH.uid });
+    return p.then(function (j) {
+      if (!CH) return;
+      var n = (CH.list || []).length; CH.list = j.list; if (j.thread) CH.thread = j.thread;
+      if (stick || j.list.length !== n) chPaint(stick || j.list.length !== n);
+    }).catch(function () {});
   }
-  function hcLoad() {
-    return api("chat").then(function (j) { S.hc.list = j.list; hcPaint(); }).catch(function () {});
+  function openChat(mode, uid) {
+    CH = { mode: mode, uid: uid || 0, list: null, thread: null, busy: false };
+    var th = mode === "a" && S.adm && (S.adm.chats || []).filter(function (c) { return c.uid === uid; })[0];
+    var title = mode === "u" ? "MarketHub yordam" : (th ? th.name : "ID " + uid);
+    var sub = mode === "u" ? "Admin odatda tez javob beradi" : (th && th.phone ? th.phone + " · " : "") + "ID " + uid;
+    var ov = document.createElement("div");
+    ov.id = "chatov"; ov.className = "chatv";
+    ov.innerHTML = '<div class="chhead"><button type="button" class="chback" data-chx="1" aria-label="Orqaga">‹</button><span class="chav">' + (mode === "u" ? "M" : esc((title || "?").trim().charAt(0).toUpperCase())) + '</span><span class="grow"><b>' + esc(title) + "</b><small>" + esc(sub) + "</small></span></div>" +
+      '<div id="chmsgs" class="chmsgs">' + chMsgs() + "</div>" +
+      '<div id="chprev" class="chprev" hidden></div>' +
+      '<div class="chbar"><label class="chatt" aria-label="Rasm yuborish">📎<input type="file" id="chfile" accept="image/*" hidden></label><textarea id="chin" rows="1" maxlength="1500" placeholder="Xabar yozing…"></textarea><button type="button" class="chsend" data-chsend="1" aria-label="Yuborish">➤</button></div>';
+    document.body.appendChild(ov);
+    document.documentElement.style.overflow = "hidden";
+    try { history.pushState({ chatov: 1 }, ""); } catch (e) {}
+    try { TG.BackButton.show(); } catch (e) {}
+    var ta = ov.querySelector("#chin");
+    ta.addEventListener("input", function () { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 120) + "px"; });
+    ov.querySelector("#chfile").addEventListener("change", function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = "";
+      if (!f) return;
+      shrink(f).then(function (d) {
+        CH.pic = d;
+        var pv = document.getElementById("chprev");
+        pv.hidden = false;
+        pv.innerHTML = '<img src="' + d + '" alt=""><span class="grow">Rasm tayyor — izoh yozib yuboring</span><button type="button" data-chpx="1" aria-label="Bekor">✕</button>';
+      }).catch(function () { toast("Suratni o'qib bo'lmadi"); });
+    });
+    ov.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-chx],[data-chsend],[data-chpx],img[data-cimg]");
+      if (!t) return;
+      if (t.hasAttribute("data-chx")) { if (history.state && history.state.chatov) history.back(); else closeChat(); return; }
+      if (t.hasAttribute("data-chpx")) { CH.pic = null; var pv = document.getElementById("chprev"); pv.hidden = true; pv.innerHTML = ""; return; }
+      if (t.hasAttribute("data-cimg")) { if (t.src) chViewImg(t.src); return; }
+      chSend();
+    });
+    chLoad(true);
   }
-  setInterval(function () { if (S.hc.open && document.getElementById("hcmsgs") && !document.hidden) hcLoad(); }, 8000);
-
-  /* Admin panel: chatlar */
+  function chViewImg(src) {
+    var v = document.createElement("div");
+    v.className = "chview"; v.innerHTML = '<img src="' + src + '" alt="">';
+    v.addEventListener("click", function () { v.remove(); });
+    document.body.appendChild(v);
+  }
+  function chSend() {
+    if (!CH || CH.busy) return;
+    var ta = document.getElementById("chin"), x = ta.value.trim(), pic = CH.pic || null;
+    if (!x && !pic) return;
+    CH.busy = true;
+    var body = pic ? { send: x, img: pic } : { send: x };
+    var p = CH.mode === "u" ? api("chat", body) : api("admin/chat", Object.assign({ uid: CH.uid }, body));
+    p.then(function (j) {
+      ta.value = ""; ta.style.height = "auto"; CH.pic = null;
+      var pv = document.getElementById("chprev"); pv.hidden = true; pv.innerHTML = "";
+      CH.list = j.list; chPaint(true); haptic("success");
+    }).catch(function (e) { toast(e.message); }).then(function () { if (CH) CH.busy = false; });
+  }
+  function closeChat() {
+    var ov = document.getElementById("chatov");
+    if (ov) ov.remove();
+    document.documentElement.style.overflow = "";
+    var wasA = CH && CH.mode === "a";
+    CH = null;
+    try { if (!NAV.depth) TG.BackButton.hide(); } catch (e) {}
+    if (wasA) loadAdmin();
+  }
+  setInterval(function () { if (CH && !document.hidden) chLoad(false); }, 6000);
+  window.addEventListener("popstate", function (e) { if (CH && !(e.state && e.state.chatov)) closeChat(); });
   S.admChat = null;
-  function acPaint() {
-    var el = document.getElementById("acmsgs");
-    if (!el || !S.admChat) return;
-    el.innerHTML = hcMsgs(S.admChat.list, "a");
-    el.scrollTop = el.scrollHeight;
-  }
-  function acLoad(uid) {
-    return api("admin/chat", { uid: uid }).then(function (j) { S.admChat = { uid: uid, thread: j.thread, list: j.list }; if (document.getElementById("acmsgs")) acPaint(); else render(); }).catch(function (e) { toast(e.message); });
-  }
-  setInterval(function () { if (S.admChat && document.getElementById("acmsgs") && !document.hidden) acLoad(S.admChat.uid); }, 8000);
   S.adm = null; S.admQ = "";
   function loadAdmin() {
     return api("admin").then(function (j) { S.adm = j; render(); }).catch(function (e) { S.adm = { err: e.message }; render(); });
@@ -2938,13 +3017,6 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     if (!a) return h + '<div class="skel"></div><div class="skel"></div>';
     if (a.err) return h + '<div class="warn">' + esc(a.err) + "</div>";
     var pend = (a.receipts || []).filter(function (r) { return r.status === "pending"; });
-    if (S.admTab === "dash" && S.admChat) {
-      var th = S.admChat.thread || {};
-      return '<button type="button" class="chip" data-acback="1" style="align-self:flex-start">← Panel</button>' + header("💬 " + esc(th.name || ("ID " + S.admChat.uid)), (th.phone ? esc(th.phone) + " · " : "") + "ID " + S.admChat.uid) +
-        '<div class="card col" style="gap:8px"><div id="acmsgs" class="col" style="gap:6px;max-height:55vh;overflow:auto;padding:2px">' + hcMsgs(S.admChat.list, "a") + "</div>" +
-        '<div class="row" style="gap:8px;align-items:flex-end"><textarea id="acin" class="inp" rows="1" maxlength="1500" placeholder="Javob yozing…" style="padding:12px 14px;resize:none;min-height:46px"></textarea>' +
-        '<button type="button" class="btn dark" data-acsend="1" style="border-radius:999px;flex:none">Yuborish</button></div></div>';
-    }
     if (S.admTab === "dash") {
       var t = a.totals;
       var secP = (a.sec || []).filter(function (e) { return e.status === "pending"; });
@@ -3265,7 +3337,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         (on.uzum ? '<div class="col" style="gap:6px">' + me.shops.map(function (x) { return '<div class="row" style="gap:10px">' + mark("uzum", 24) + '<span class="grow"><b style="font-size:14px">' + esc(x.name) + '</b></span><small style="color:var(--acc-ink);font-weight:600">✓ ID ' + x.id + "</small></div>"; }).join("") + "</div>" : "") +
         '<label class="lbl" for="hsid">Do\'kon ID</label><input class="inp" id="hsid" inputmode="numeric" autocomplete="off" placeholder="123456 yoki kabinet havolasi" value="' + esc(S.hsidV || "") + '">' +
         '<button type="button" class="btn dark" style="min-height:50px;border-radius:999px" data-hlink="1">Ulash</button>' +
-        (S.hlErr ? '<div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--red-soft);border:1px solid var(--red-line);color:var(--red);font-size:14px;font-weight:600;line-height:1.4"><span aria-hidden="true">⛔</span><span>' + esc(S.hlErr) + '<br><span style="font-weight:500">Admin bilan bog\'laning — pastdagi chatga yozing.</span></span></div>' : "") +
+        (S.hlErr ? '<div role="alert" style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--red-soft);border:1px solid var(--red-line);color:var(--red);font-size:14px;font-weight:600;line-height:1.4"><span aria-hidden="true">⛔</span><span>' + esc(S.hlErr) + '<br><span style="font-weight:500">Admin bilan bog\'laning — pastdagi «💬 Admin bilan chat» tugmasini bosing.</span></span></div>' : "") +
         '<small class="muted">Avval 1–2-qadamni bajaring, aks holda bot do\'koningizni ko\'ra olmaydi.</small>' + hcHtml() + '</div>';
       h += feats([
         "Slotlar",

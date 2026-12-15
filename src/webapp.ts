@@ -14,7 +14,7 @@ import { getOwner, isAuthorized } from "./auth";
 import { fmtPhone } from "./phonelogin";
 import { tzOffset } from "./format";
 import * as CL from "./clients";
-import { adminChat, adminThreads, userChat } from "./chat";
+import { adminChat, adminThreads, chatImg, userChat } from "./chat";
 import { MFO_BANK } from "./mfo";
 import { svcAccId, uzumAccounts, uzumShopsFresh, uzumFbsConfirm, uzumFbsLabel, uzumGet, uzumInvoice, uzumInvoices, uzumShops, uzumSlots } from "./uzum";
 import { addDaysWatch, reserve, stopSearch, toggleWatchAuto } from "./uzumui";
@@ -1070,7 +1070,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
   const q = url.searchParams;
   try {
     const v = await viewer(env, user);
-    if (!["/api/me", "/api/open", "/api/shop/link", "/api/mp", "/api/lang", "/api/chat"].includes(url.pathname) && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
+    if (!["/api/me", "/api/open", "/api/shop/link", "/api/mp", "/api/lang", "/api/chat", "/api/chat/img"].includes(url.pathname) && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
     if (url.pathname === "/api/open" && body.s !== "con" && !(await registered(env, v))) return fail("Avval botda ro'yxatdan o'ting", 403);
     switch (url.pathname) {
       case "/api/me":
@@ -1336,14 +1336,16 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
       case "/api/receipt":
         return json({ ok: true, msg: "Chek yuborildi — admin tasdiqlagach obuna uzayadi", r: await submitReceipt(env, v.uid, Number(body.months) || 1, String(body.img ?? "")) });
       case "/api/chat":
-        return json({ ok: true, list: await userChat(env, v.user, v.uid, typeof body.send === "string" ? body.send : undefined) });
+        return json({ ok: true, list: await userChat(env, v.user, v.uid, typeof body.send === "string" ? body.send : undefined, typeof body.img === "string" ? body.img : undefined) });
+      case "/api/chat/img":
+        return json({ ok: true, data: await chatImg(env, String(body.id ?? ""), v.uid, await isOwner(env, v)) });
       case "/api/admin/relink":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json({ ok: true, msg: await CL.decideRelink(env, String(body.id ?? ""), !!body.ok) });
       case "/api/admin/chat":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         if (!body.uid) return json({ ok: true, threads: await adminThreads(env) });
-        return json({ ok: true, ...(await adminChat(env, Number(body.uid), typeof body.send === "string" ? body.send : undefined)) });
+        return json({ ok: true, ...(await adminChat(env, Number(body.uid), typeof body.send === "string" ? body.send : undefined, typeof body.img === "string" ? body.img : undefined)) });
       case "/api/admin/act":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         return json({ ok: true, msg: await adminAct(env, body) });
