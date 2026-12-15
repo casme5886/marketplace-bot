@@ -2428,6 +2428,11 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
         .catch(function (e) { toast(e.message); }).then(function () { S.hc.busy = false; b.disabled = false; });
       return true;
     }
+    if (d.relok || d.relno) {
+      b.disabled = true;
+      api("admin/relink", { id: d.relok || d.relno, ok: !!d.relok }).then(function (j) { haptic("success"); toast(j.msg); loadAdmin(); }).catch(function (e) { toast(e.message); b.disabled = false; });
+      return true;
+    }
     if (d.acopen) { S.admChat = { uid: Number(d.acopen), thread: null, list: null }; window.scrollTo(0, 0); render(); acLoad(Number(d.acopen)); return true; }
     if (d.acback) { S.admChat = null; render(); loadAdmin(); return true; }
     if (d.acsend) {
@@ -2945,10 +2950,14 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var secP = (a.sec || []).filter(function (e) { return e.status === "pending"; });
       if ((a.sec || []).length) h += '<div class="card col" style="gap:10px' + (secP.length ? ';border-color:var(--red-line);background:var(--red-soft)' : "") + '"><b style="font-size:14px">🔐 Begona kirish urinishlari' + (secP.length ? " · " + secP.length + " ta kutilmoqda" : "") + "</b>" +
         (a.sec || []).slice(0, 10).map(function (e) {
-          var st = e.status === "pending" ? '<span class="pill bad">Egasi javob bermadi</span>' : e.status === "ok" ? '<span class="pill">Egasi ruxsat berdi</span>' : '<span class="pill bad">Egasi rad etdi</span>';
+          var rl = e.kind === "relink";
+          var st = rl ? (e.status === "pending" ? '<span class="pill bad">Ruxsat kutmoqda</span>' : e.status === "ok" ? '<span class="pill">Qayta ulandi</span>' : '<span class="pill bad">Rad etildi</span>')
+            : e.status === "pending" ? '<span class="pill bad">Egasi javob bermadi</span>' : e.status === "ok" ? '<span class="pill">Egasi ruxsat berdi</span>' : '<span class="pill bad">Egasi rad etdi</span>';
           return '<div class="col" style="gap:3px;padding-top:8px;border-top:1px solid var(--line)"><div class="row" style="gap:8px"><span class="grow"><b style="font-size:14px">' + esc(e.who || "Noma\'lum") + "</b><small>" + (e.phone ? esc(e.phone) + " · " : "") + "ID " + e.uid + "</small></span>" + st + "</div>" +
-            '<small class="muted">🛍 ' + esc(e.shopName) + " (" + e.shop + ") · egasi: " + esc(e.ownerName) + "</small><small class=\"muted\">🕒 " + fmtD(e.t) + " " + new Date(Number(e.t) + 5 * 3600e3).toISOString().slice(11, 16) + " · " + e.n + " marta urindi</small>" +
-            '<button type="button" class="chip" data-acopen="' + e.uid + '" style="align-self:flex-start">💬 Yozish</button></div>';
+            (rl ? '<small style="font-weight:600;color:var(--amb)">🔁 Qayta ulash so\'rovi · avval: ' + esc(e.ownerName) + "</small>" : "") +
+            '<small class="muted">🛍 ' + esc(e.shopName) + " (" + e.shop + ")" + (rl ? "" : " · egasi: " + esc(e.ownerName)) + "</small><small class=\"muted\">🕒 " + fmtD(e.t) + " " + new Date(Number(e.t) + 5 * 3600e3).toISOString().slice(11, 16) + " · " + e.n + " marta urindi</small>" +
+            '<div class="row" style="gap:6px;flex-wrap:wrap">' + (rl && e.status === "pending" ? '<button type="button" class="chip" data-relok="' + esc(e.id) + '" style="background:var(--ink);color:var(--on-ink)">✅ Tasdiqlash</button><button type="button" class="chip" data-relno="' + esc(e.id) + '" style="color:var(--red)">❌ Rad etish</button>' : "") +
+            '<button type="button" class="chip" data-acopen="' + e.uid + '">💬 Yozish</button></div></div>';
         }).join("") + "</div>";
       var chs = a.chats || [];
       if (chs.length) h += '<div class="card col" style="gap:4px"><b style="font-size:14px">💬 Mijozlar xabarlari</b>' + chs.slice(0, 15).map(function (c) {

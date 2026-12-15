@@ -1337,6 +1337,9 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         return json({ ok: true, msg: "Chek yuborildi — admin tasdiqlagach obuna uzayadi", r: await submitReceipt(env, v.uid, Number(body.months) || 1, String(body.img ?? "")) });
       case "/api/chat":
         return json({ ok: true, list: await userChat(env, v.user, v.uid, typeof body.send === "string" ? body.send : undefined) });
+      case "/api/admin/relink":
+        if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
+        return json({ ok: true, msg: await CL.decideRelink(env, String(body.id ?? ""), !!body.ok) });
       case "/api/admin/chat":
         if (!(await isOwner(env, v))) return fail("Faqat admin uchun", 403);
         if (!body.uid) return json({ ok: true, threads: await adminThreads(env) });
@@ -1367,7 +1370,7 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sc = await CL.linkShop(env, v.user, id);
         const txt = plain(sc.text ?? "");
         ordCache.delete(v.uid);
-        if (sc.admin) return json({ ok: false, admin: true, error: txt.split("\n")[0].replace(/^[🚫]\s*/u, "").trim() }, 400);
+        if (sc.admin) return json({ ok: false, admin: true, error: txt.split("\n")[0].replace(/^[🚫⏳]\s*/u, "").replace(/\s*Admin bilan bog'laning\.?/, "").trim() }, 400);
         if (/allaqachon ulangan/.test(txt)) return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });
         if (!/ulandi!/.test(txt)) return fail(txt.split("\n\nTekshiring")[0].replace(/^[❌🚫⏳❓]\s*/u, "").trim() || "Ulanmadi", 400);
         return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });
