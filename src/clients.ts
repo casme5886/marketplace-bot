@@ -249,6 +249,7 @@ async function doLink(env: Env, uid: number, who: string, shopId: number, name: 
   await saveClient(env, c);
   await env.STATE.put(`clshop:${shopId}`, String(uid));
   await env.STATE.put(`clever:${shopId}`, String(uid)); // bir marta ulangan — uzilsa, qayta ulash ruxsat bilan
+  if (!(await env.STATE.get(`clfirst:${shopId}`))) await env.STATE.put(`clfirst:${shopId}`, String(uid)); // birinchi ulagan profil
   const owner = await getOwner(env);
   if (owner) {
     await sendText(env, owner, `🛎 <b>${isNew ? "Yangi mijoz" : "Mijoz do'kon qo'shdi"}</b>\n👤 ${escapeHtml(c.name)} · <code>${uid}</code>\n🛍 <b>${escapeHtml(name)}</b> (${shopId})`, {
@@ -268,9 +269,47 @@ async function relinkRequest(env: Env, shopId: number, name: string, acc: string
   } else {
     const prev = Number((await env.STATE.get(`clever:${shopId}`)) ?? 0);
     const pc = prev ? await getClient(env, prev) : null;
-    list.unshift({ id: `r${shopId}-${uid}-${Date.now()}`, kind: "relink", shop: shopId, shopName: name, owner: prev, ownerName: pc?.name ?? (prev ? String(prev) : "—"), uid, who, phone: (await env.STATE.get(`phone:${uid}`)) ?? "", n: 1, t: Date.now(), status: "pending", acc });
+    const first = Number((await env.STATE.get(`clfirst:${shopId}`)) ?? prev ?? 0);
+    const fc = first ? await getClient(env, first) : null;
+    const ev: SecEvent = { id: `r${shopId}-${uid}-${Date.now()}`, kind: "relink", shop: shopId, shopName: name, owner: first, ownerName: fc?.name ?? pc?.name ?? (first ? String(first) : "—"), uid, who, phone: (await env.STATE.get(`phone:${uid}`)) ?? "", n: 1, t: Date.now(), status: "pending", acc };
+    list.unshift(ev);
+    await secSave(env, list);
+    // Birinchi ulagan profil ham ruxsat bera oladi (so'rovchi o'zi bo'lmasa)
+    if (first && first !== uid) {
+      await sendText(
+        env,
+        first,
+        [
+          "🔁 <b>Do'koningizni qayta ulash so'rovi</b>",
+          "",
+          `🛍 Do'kon: <b>${escapeHtml(name)}</b> (${shopId})`,
+          `👤 Ism: <b>${escapeHtml(who || "—")}</b>`,
+          `📞 Raqam: <b>${escapeHtml(ev.phone || "ko'rsatilmagan")}</b>`,
+          `🆔 Telegram ID: <code>${uid}</code>`,
+          `🕒 Vaqt: <b>${fmtDate(ev.t)}</b>`,
+          "",
+          "Ruxsat berasizmi?",
+        ].join("\n"),
+        { reply_markup: { inline_keyboard: [[{ text: "✅ Tasdiqlash", callback_data: `c:rok:${ev.id}` }, { text: "❌ Rad etish", callback_data: `c:rno:${ev.id}` }]] } },
+      ).catch(() => {});
+    }
+    return;
   }
   await secSave(env, list);
+}
+
+/** Birinchi ulagan profil (bot tugmasi) qayta ulash so'roviga qaror qiladi */
+export async function firstDecideRelink(env: Env, userId: number, id: string, ok: boolean): Promise<CScreen> {
+  const home: CScreen["reply_markup"] = { inline_keyboard: [[{ text: "🏠 Bosh sahifa", callback_data: "c:home" }]] };
+  const ev = (await secLog(env)).find((e) => e.id === id && e.kind === "relink");
+  if (!ev) return { text: "ℹ️ So'rov topilmadi.", reply_markup: home };
+  if (String(userId) !== ((await env.STATE.get(`clfirst:${ev.shop}`)) ?? String(ev.owner))) return { text: "🚫 Bu so'rov sizga tegishli emas.", reply_markup: home };
+  try {
+    await decideRelink(env, id, ok);
+    return { text: ok ? `✅ Ruxsat berildi: <b>${escapeHtml(ev.shopName)}</b> → ${escapeHtml(ev.who)}` : `❌ Rad etildi. ${escapeHtml(ev.who)} ulana olmaydi.`, reply_markup: home };
+  } catch (e) {
+    return { text: `ℹ️ ${escapeHtml((e as Error).message)}`, reply_markup: home };
+  }
 }
 
 /** 👑 Admin (ilova paneli): qayta ulash so'roviga qaror */
@@ -295,7 +334,11 @@ export async function decideRelink(env: Env, id: string, ok: boolean): Promise<s
 /** Bir martalik: hozir ulangan do'konlarni «ilgari ulangan» deb belgilash */
 async function markEverLinked(env: Env) {
   if (await env.STATE.get("mig:clever1")) return;
-  for (const c of await listClientsAll(env)) for (const s of c.shops) await env.STATE.put(`clever:${s.id}`, String(c.uid));
+  for (const c of await listClientsAll(env))
+    for (const s of c.shops) {
+      await env.STATE.put(`clever:${s.id}`, String(c.uid));
+      if (!(await env.STATE.get(`clfirst:${s.id}`))) await env.STATE.put(`clfirst:${s.id}`, String(c.uid));
+    }
   await env.STATE.put("mig:clever1", "1");
 }
 
@@ -666,6 +709,7 @@ export async function unlinkShop(env: Env, uid: number, shopId: number): Promise
   await saveClient(env, c);
   if ((await env.STATE.get(`clshop:${shopId}`)) === String(uid)) await env.STATE.delete(`clshop:${shopId}`);
   await env.STATE.put(`clever:${shopId}`, String(uid)); // qayta ulash — faqat admin ruxsati bilan
+  if (!(await env.STATE.get(`clfirst:${shopId}`))) await env.STATE.put(`clfirst:${shopId}`, String(uid));
   const owner = await getOwner(env);
   if (owner) await sendText(env, owner, `🔌 <b>Mijoz do'konni uzdi</b>\n👤 ${escapeHtml(c.name)} · <code>${uid}</code>\n🛍 ${escapeHtml(s.name)} (${shopId})`).catch(() => {});
   return s.name;

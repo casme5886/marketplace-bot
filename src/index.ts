@@ -970,6 +970,7 @@ async function clientCallback(env: Env, q: any, staff: boolean): Promise<any> {
         if (act === "del") return show(await CL.deleteClient(env, Number(p[2])));
       }
       if (act === "staff") return answer();
+      if (act === "rok" || act === "rno") return show(await CL.firstDecideRelink(env, userId, p.slice(2).join(":"), act === "rok"));
       if (act === "sok" || act === "sno") return show(await CL.decideAttempt(env, userId, Number(p[2]), Number(p[3]), act === "sok"));
       if (act === "con") return show(await CL.connectScreen(env, chatId, messageId));
       if (act === "mp") {
