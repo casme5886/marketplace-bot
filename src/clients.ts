@@ -11,7 +11,7 @@ import { notify } from "./notify";
 import type { Env } from "./types";
 import { escapeHtml, sendText } from "./telegram";
 import { getOwner, userName } from "./auth";
-import { decrypt, encrypt, uzumGet, uzumAccounts, uzumAllAccounts, uzumBindShop, uzumCanSeeShop, uzumShops, uzumShopsFresh } from "./uzum";
+import { decrypt, encrypt, uzumGet, uzumAccounts, uzumAllAccounts, uzumBindShop, uzumCanSeeShop, uzumShops, uzumShopsFresh, uzumShopsRaw } from "./uzum";
 import { ozonUnfulfilled } from "./ozon";
 import { wbNew } from "./wb";
 import { pollAll } from "./orders";
@@ -322,7 +322,7 @@ export async function decideAttempt(env: Env, ownerUid: number, shopId: number, 
 async function isOwnerShop(env: Env, shopId: number): Promise<boolean> {
   for (const a of await uzumAccounts(env)) {
     try {
-      if ((await uzumShops(env, a.id)).some((x) => x.id === shopId)) return true;
+      if ((await uzumShopsRaw(env, a.id)).some((x) => x.id === shopId)) return true;
     } catch {}
   }
   return false;
@@ -764,7 +764,26 @@ export async function mpRemove(env: Env, uid: number, which: string): Promise<CS
 }
 
 /** Har daqiqada: obunasi faol mijozlarning Ozon/WB buyurtmalarini tekshirish */
+/** Bir martalik: mijozlar ulab olgan asosiy admin do'konlarini mijozlardan olib tashlash */
+async function dropOwnerShopClaims(env: Env) {
+  if (await env.STATE.get("mig:ownclean2")) return;
+  const owner = await getOwner(env);
+  for (const c of await listClientsAll(env)) {
+    const bad: { id: number; name: string }[] = [];
+    for (const s of c.shops) if (await isOwnerShop(env, s.id)) bad.push(s);
+    if (!bad.length) continue;
+    c.shops = c.shops.filter((x) => !bad.some((b) => b.id === x.id));
+    await saveClient(env, c);
+    for (const b of bad) {
+      if ((await env.STATE.get(`clshop:${b.id}`)) === String(c.uid)) await env.STATE.delete(`clshop:${b.id}`);
+      if (owner) await sendText(env, owner, `🔐 Sizning do'koningiz mijozdan olib tashlandi: <b>${escapeHtml(b.name)}</b> (${b.id}) ← ${escapeHtml(c.name)} · <code>${c.uid}</code>`).catch(() => {});
+    }
+  }
+  await env.STATE.put("mig:ownclean2", "1");
+}
+
 export async function pollClients(env: Env): Promise<number> {
+  await dropOwnerShopClaims(env).catch((e) => console.log("ownclean:", (e as Error).message));
   let n = 0;
   for (const c of await listClientsAll(env)) {
     if (!subActive(c)) continue;

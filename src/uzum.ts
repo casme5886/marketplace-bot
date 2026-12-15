@@ -273,6 +273,15 @@ export async function uzumShops(env: Env, accId: string): Promise<UzShop[]> {
   return mine.length ? mine : shops;
 }
 
+/** Profilning BARCHA do'konlari (UZUM_SHOPS filtrisiz) — egalikni tekshirish uchun */
+export async function uzumShopsRaw(env: Env, accId: string): Promise<UzShop[]> {
+  const cached = await env.STATE.get(`uzum:shops:${accId}`);
+  if (cached) return JSON.parse(cached);
+  await uzumShops(env, accId);
+  const again = await env.STATE.get(`uzum:shops:${accId}`);
+  return again ? JSON.parse(again) : [];
+}
+
 /** Xizmat hisobining do'konlari — har doim yangidan (mijoz ulaganda) */
 export async function uzumShopsFresh(env: Env, accId: string): Promise<UzShop[]> {
   await env.STATE.delete(`uzum:shops:${accId}`);
