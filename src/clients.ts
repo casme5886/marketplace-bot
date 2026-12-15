@@ -197,6 +197,8 @@ export async function linkShop(env: Env, from: any, text: string): Promise<CScre
   const shopId = Number(m[1]);
   const s = await svcSettings(env);
   if (!s.acc) return again("⏳ Xizmat hozircha sozlanmoqda.");
+  // 🔒 Asosiy adminning o'z do'konlari — hech kimga ulanmaydi
+  if (await isOwnerShop(env, shopId)) return again("🚫 Bu do'konni ulab bo'lmaydi. Admin bilan bog'laning. [ADMIN]");
   const busy = await env.STATE.get(`clshop:${shopId}`);
   if (busy && Number(busy) !== uid) {
     const mine0 = await getClient(env, uid);
@@ -422,6 +424,8 @@ export async function decideAttempt(env: Env, ownerUid: number, shopId: number, 
 
 /** Do'kon asosiy adminning o'z profillarida bormi (bunday do'konni mijoz ulay olmaydi) */
 async function isOwnerShop(env: Env, shopId: number): Promise<boolean> {
+  // Botning o'z do'konlari (wrangler.toml → UZUM_SHOPS) — har doim asosiy adminniki
+  if ((env.UZUM_SHOPS ?? "").split(",").map((x) => Number(x.trim())).includes(shopId)) return true;
   for (const a of await uzumAccounts(env)) {
     try {
       if ((await uzumShopsRaw(env, a.id)).some((x) => x.id === shopId)) return true;
@@ -873,7 +877,7 @@ export async function mpRemove(env: Env, uid: number, which: string): Promise<CS
 /** Har daqiqada: obunasi faol mijozlarning Ozon/WB buyurtmalarini tekshirish */
 /** Bir martalik: mijozlar ulab olgan asosiy admin do'konlarini mijozlardan olib tashlash */
 async function dropOwnerShopClaims(env: Env) {
-  if (await env.STATE.get("mig:ownclean2")) return;
+  if (await env.STATE.get("mig:ownclean3")) return;
   const owner = await getOwner(env);
   for (const c of await listClientsAll(env)) {
     const bad: { id: number; name: string }[] = [];
@@ -886,7 +890,7 @@ async function dropOwnerShopClaims(env: Env) {
       if (owner) await sendText(env, owner, `🔐 Sizning do'koningiz mijozdan olib tashlandi: <b>${escapeHtml(b.name)}</b> (${b.id}) ← ${escapeHtml(c.name)} · <code>${c.uid}</code>`).catch(() => {});
     }
   }
-  await env.STATE.put("mig:ownclean2", "1");
+  await env.STATE.put("mig:ownclean3", "1");
 }
 
 export async function pollClients(env: Env): Promise<number> {
