@@ -1358,6 +1358,8 @@ export async function handleWeb(env: Env, req: Request): Promise<Response> {
         const sc = await CL.linkShop(env, v.user, id);
         const txt = plain(sc.text ?? "");
         ordCache.delete(v.uid);
+        if (/tekshiruvga yuborildi/.test(txt)) return json({ ok: true, pending: true, msg: "So'rov yuborildi — admin tasdiqlagach do'kon ulanadi va bot xabar beradi" });
+        if (/allaqachon ulangan/.test(txt)) return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });
         if (!/ulandi!/.test(txt)) return fail(txt.split("\n\nTekshiring")[0].replace(/^[❌🚫⏳❓]\s*/u, "").trim() || "Ulanmadi", 400);
         return json({ ok: true, msg: txt.split("\n")[0].replace(/^✅\s*/u, "") });
       }

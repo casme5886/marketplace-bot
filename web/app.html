@@ -2406,7 +2406,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       var rawId = (document.getElementById("hsid") || {}).value || "", mU = rawId.match(/seller\/(\d{3,9})/), sid = mU ? mU[1] : rawId.replace(/\D/g, "");
       if (!sid) { toast("Do'kon ID ni kiriting"); return true; }
       b.disabled = true; b.textContent = "Tekshirilmoqda…";
-      api("shop/link", { id: sid }).then(function (j) { haptic("success"); toast("✅ " + j.msg); S.orders = null; loadMe(); })
+      api("shop/link", { id: sid }).then(function (j) { haptic("success"); toast((j.pending ? "⏳ " : "✅ ") + j.msg); if (j.pending) { b.disabled = false; b.textContent = "Ulash"; } S.orders = null; loadMe(); })
         .catch(function (e) { haptic("error"); toast(e.message); b.disabled = false; b.textContent = "Ulash"; });
       return true;
     }
