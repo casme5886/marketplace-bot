@@ -1154,6 +1154,10 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
     var DOCS = { "l-miss": ["claim", "miss"], "l-fbo": ["claim", "fbo"], "l-back": ["claim", "back"], "l-pack": ["claim", "pack"], "l-def": ["claim", "def"], "l-fbs": ["appeal", "fbs"], "l-stuck": ["appeal", "stuck"], "l-unp": ["appeal", "unp"], "l-chg": ["appeal", "chg"] };
     var docBtn = function (id) {
       var d = DOCS[id]; if (!d) return "";
+      var combo = (id === "l-back" || id === "l-pack") && backQ && packQ
+        ? '<button type="button" class="secdoc" data-lclaim="back,pack" style="border:1.5px solid var(--acc)"><span>🔗</span><span class="grow"><b>«FBS qaytmagan» + «Yig\'ilmagan» — bitta hujjatda</b><small>Ikkala bo\'lim tovarlari bitta Претензияda. Uzum 500 000 so\'mdan kam arizani qabul qilmasa — shunisini yuboring</small></span><i>›</i></button>'
+        : "";
+      if (combo) return combo + (d[0] === "claim" ? '<button type="button" class="secdoc" data-lclaim="' + d[1] + '"><span>📄</span><span class="grow"><b>Faqat shu bo\'limga hujjat</b><small>Претензия va qo\'shimcha shartnoma — faqat shu bo\'lim tovarlari bilan</small></span><i>›</i></button>' : "");
       return d[0] === "claim"
         ? '<button type="button" class="secdoc" data-lclaim="' + d[1] + '"><span>📄</span><span class="grow"><b>Shu tovarlarga hujjat tayyorlash</b><small>Претензия va qo\'shimcha shartnoma — faqat shu bo\'lim tovarlari bilan</small></span><i>›</i></button>'
         : '<button type="button" class="secdoc" data-lappeal="' + d[1] + '"><span>💬</span><span class="grow"><b>Uzum\'ga murojaat matni</b><small>Shu bo\'limdagi raqamlar bilan tayyor matn — nusxalab supportga yuboring</small></span><i>›</i></button>';
@@ -1447,8 +1451,9 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
       r.fbsBack.forEach(function (x) { items.push({ key: lkBack(x), k: "back", on: true, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "loss", qty: x.qty, sell: x.price || 0, comm: undefined, price: x.price, src: "FBS qaytgan, sizga kelmagan" }); });
       r.defected.forEach(function (x) { items.push({ key: lkStock("def", x), k: "def", on: false, name: x.title ? x.title + " · " + x.sku : x.sku, barcode: x.barcode || "", reason: "damage", qty: x.qty, sell: x.sell || 0, comm: x.comm, price: x.price, src: "Omborda nuqsonli" }); });
     }
-    if (only) items = items.filter(function (it) { return it.k === only; }).map(function (it) { it.on = true; return it; });
-    S.cl = { items: items, comm: 20, seller: null, edit: false, busy: "", only: only ? CL_SRC[only] : "" };
+    var ks = only ? String(only).split(",") : null;
+    if (ks) items = items.filter(function (it) { return ks.indexOf(it.k) >= 0; }).map(function (it) { it.on = true; return it; });
+    S.cl = { items: items, comm: 20, seller: null, edit: false, busy: "", only: ks ? ks.map(function (k) { return CL_SRC[k]; }).join(" + ") : "" };
     items.forEach(function (it) { it.unit = clUnit(it); });
     go("claim");
     api("lost/seller").then(function (j) { S.cl.seller = j.seller; S.cl.edit = !j.seller; render(); }).catch(function (e) { toast(e.message); });
@@ -1504,6 +1509,7 @@ var qrcode=function(){var P=function(x,w){var g=236,l=17,n=x,s=O[w],t=null,r=0,h
           '<div class="row" style="gap:6px"><button type="button" class="chip sm' + (it.reason === "loss" ? " on" : "") + '" data-clr="' + i + '" data-v="loss">Yo\'qolgan</button><button type="button" class="chip sm' + (it.reason === "damage" ? " on" : "") + '" data-clr="' + i + '" data-v="damage">Shikastlangan</button><span class="grow"></span><b style="font-size:13.5px">' + money(it.unit * it.qty) + "</b></div></div></div>";
       }).join("");
       h += '<div class="row" style="justify-content:space-between"><b>' + on.length + ' ta tovar</b><b style="font-size:17px;color:var(--acc)">' + money(total) + "</b></div>";
+      if (total > 0 && total < 500000) h += '<div class="warn" style="font-size:13px">⚠️ Jami tovon 500 000 so\'mdan kam — Uzum bunday arizani qabul qilmasligi mumkin. Boshqa bo\'limlar tovarlarini ham qo\'shing: «Yo\'qolgan tovarlar»dagi «🔗 bitta hujjatda» yoki «Hammasiga hujjat tayyorlash» tugmasi.</div>';
     }
     h += "</div>";
     // 3) Hujjatlar
