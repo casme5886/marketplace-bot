@@ -130,12 +130,14 @@ export async function merkoStock(c: MerkoConn): Promise<Map<string, number>> {
 export async function merkoProducts(c: MerkoConn, q = "", max = 5000): Promise<MerkoProduct[]> {
   const out: MerkoProduct[] = [];
   for (let offset = 0; offset < max; offset += 200) {
-    const j = await req<{ data: any[] }>(c, `/api/v1/products?limit=200&offset=${offset}${q ? "&q=" + encodeURIComponent(q) : ""}`);
+    const j = await req<{ data: any[]; meta?: { total?: number | null } }>(c, `/api/v1/products?limit=200&offset=${offset}${q ? "&q=" + encodeURIComponent(q) : ""}`);
     for (const p of j.data ?? []) {
       if (p.is_variant_parent) continue;
       out.push({ id: String(p.id), sku: String(p.sku ?? ""), barcode: p.barcode ? String(p.barcode) : null, name: String(p.name ?? p.sku ?? "") });
     }
-    if ((j.data ?? []).length < 200) break;
+    // Merko arxivlangan ota mahsulotning variantlarini sahifadan chiqarib tashlaydi — shuning uchun jami soniga qaraymiz
+    const total = j.meta?.total;
+    if (typeof total === "number" ? offset + 200 >= total : (j.data ?? []).length < 200) break;
   }
   return out;
 }
