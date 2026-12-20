@@ -465,6 +465,8 @@ export function normalizeItems(items: Master[]): { items: Master[]; changed: boo
 
 /** Bir aylanishda bitta kartochka bo'yicha sotuv deb qabul qilinadigan eng katta kamayish */
 const MAX_SALE_STEP = 20;
+/** Bir aylanishda shuncha tovardan ko'pida kamayish bo'lsa — ommaviy o'zgartirish */
+const BULK_ITEMS = 6;
 
 export async function stockSync(env: Env, opts: { force?: boolean; only?: string[]; manual?: boolean } = {}): Promise<{ changed: number; errors: string[] }> {
   const conf = await loadConf(env);
@@ -488,6 +490,19 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
     if (ch) await saveItems(env, items);
     await env.STATE.put("mig:fakeholds1", "1");
   }
+  // Bir martalik: bir daqiqada 6+ tovarda birdaniga paydo bo'lgan bandlar ham soxta (ommaviy o'zgartirish)
+  if (!(await env.STATE.get("mig:fakeholds2"))) {
+    const per = new Map<number, number>();
+    for (const m of items) for (const r of m.res ?? []) per.set(Math.floor(r.t / 60e3), (per.get(Math.floor(r.t / 60e3)) ?? 0) + 1);
+    let ch = false;
+    for (const m of items) {
+      if (!m.res?.length) continue;
+      const keep = m.res.filter((r) => (per.get(Math.floor(r.t / 60e3)) ?? 0) <= BULK_ITEMS);
+      if (keep.length !== m.res.length) { m.res = keep.length ? keep : undefined; ch = true; }
+    }
+    if (ch) await saveItems(env, items);
+    await env.STATE.put("mig:fakeholds2", "1");
+  }
   const last = await loadLast(env);
   const log: string[] = [];
   const pushes: Push[] = [];
@@ -503,6 +518,15 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
       errors0.push((e as Error).message);
     }
   }
+  // Bir aylanishda (3 daqiqa) ko'p tovarda birdaniga kamayish — bu sotuvlar emas, ommaviy o'zgartirish
+  // (qoldiqlarni qo'lda/fayl orqali o'zgartirish, sotuvni to'xtatish, kartochkalarni qayta ulash).
+  let dropItems = 0;
+  for (const m of items) {
+    if (!m.on) continue;
+    if (m.links.some((k) => { const l = byK.get(k); return !!l && l.qty != null && last[k] != null && l.qty < last[k]; })) dropItems++;
+  }
+  const bulk = dropItems > BULK_ITEMS;
+  if (bulk) log.push(`✏️ ${dropItems} ta tovarda qoldiq birdaniga kamaydi — ommaviy o'zgartirish deb hisoblandi, sotuv/band qilinmadi`);
   for (const m of items) {
     if (!m.on || !m.links.length) continue;
     if (opts.only && !opts.only.includes(m.id)) continue;
@@ -529,6 +553,7 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
         const d = l.qty - last[k];
         // 3 daqiqada bitta kartochkada 20 tadan ortiq kamayish — bu sotuv emas, qo'lda o'zgartirish yoki
         // qayta ulash (masalan, tovar boshqa Merko mahsulotiga ulanganda). Band qilmaymiz / Merko'ga sotuv yozmaymiz.
+        if (d < 0 && bulk) continue;
         if (d < -MAX_SALE_STEP) {
           log.push(`✏️ ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} qoldig'i ${last[k]} → ${l.qty} (qo'lda o'zgartirilgan, sotuv deb hisoblanmadi)`);
           continue;
