@@ -463,6 +463,9 @@ export function normalizeItems(items: Master[]): { items: Master[]; changed: boo
   return { items: out, changed, into };
 }
 
+/** Bir aylanishda bitta kartochka bo'yicha sotuv deb qabul qilinadigan eng katta kamayish */
+const MAX_SALE_STEP = 20;
+
 export async function stockSync(env: Env, opts: { force?: boolean; only?: string[]; manual?: boolean } = {}): Promise<{ changed: number; errors: string[] }> {
   const conf = await loadConf(env);
   if (!conf.on && !opts.manual) return { changed: 0, errors: [] };
@@ -473,6 +476,17 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
     // Takror tovarlar (bitta Merko mahsulotiga ikki tovar) qoldiqni ikki marta yozmasin
     const nz = normalizeItems(items);
     if (nz.changed) { items = nz.items; await saveItems(env, items); }
+  }
+  // Bir martalik: chexollar qayta ulanganda paydo bo'lgan soxta bandlarni (bir martada 20+ dona) olib tashlash
+  if (!(await env.STATE.get("mig:fakeholds1"))) {
+    let ch = false;
+    for (const m of items) {
+      if (!m.res?.length) continue;
+      const keep = m.res.filter((r) => r.n <= MAX_SALE_STEP);
+      if (keep.length !== m.res.length) { m.res = keep.length ? keep : undefined; ch = true; }
+    }
+    if (ch) await saveItems(env, items);
+    await env.STATE.put("mig:fakeholds1", "1");
   }
   const last = await loadLast(env);
   const log: string[] = [];
@@ -513,6 +527,12 @@ export async function stockSync(env: Env, opts: { force?: boolean; only?: string
         const l = byK.get(k);
         if (!l || l.qty == null || last[k] == null) continue;
         const d = l.qty - last[k];
+        // 3 daqiqada bitta kartochkada 20 tadan ortiq kamayish — bu sotuv emas, qo'lda o'zgartirish yoki
+        // qayta ulash (masalan, tovar boshqa Merko mahsulotiga ulanganda). Band qilmaymiz / Merko'ga sotuv yozmaymiz.
+        if (d < -MAX_SALE_STEP) {
+          log.push(`✏️ ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} qoldig'i ${last[k]} → ${l.qty} (qo'lda o'zgartirilgan, sotuv deb hisoblanmadi)`);
+          continue;
+        }
         if (d < 0) {
           sold += -d;
           log.push(`🛒 ${m.name}: ${MPN[l.mp]}${l.mp === "uz" ? " · " + l.shop : ""} ${d}` + (conf.autoSale ? " → Merko" : ""));

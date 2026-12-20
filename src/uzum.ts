@@ -127,11 +127,26 @@ async function oauth(body: Record<string, string>): Promise<Tokens> {
 
 const passwordGrant = (login: string, password: string) => oauth({ grant_type: "password", username: normLogin(login), password, referer: "" });
 
-async function getToken(env: Env, accId: string, force = false): Promise<string> {
+// Bir profil uchun token yangilash bir vaqtda faqat BIR marta: parallel so'rovlar bir-birining
+// yangi tokenini bekor qilib, «Uzum 401: Unauthorized» chiqarmasligi uchun.
+const TOK_INFLIGHT = new Map<string, Promise<string>>();
+
+async function getToken(env: Env, accId: string, force = false, stale?: string): Promise<string> {
   const key = `uzum:tok:${accId}`;
   const raw = await env.STATE.get(key);
   const t: Tokens | null = raw ? JSON.parse(raw) : null;
   if (t && !force && t.exp > Date.now()) return t.access;
+  // 401 bo'ldi, lekin orada boshqa so'rov tokenni allaqachon yangilagan — o'shani ishlatamiz
+  if (t && force && stale && t.access !== stale && t.exp > Date.now()) return t.access;
+  const busy = TOK_INFLIGHT.get(accId);
+  if (busy) return busy;
+  const p = refreshToken(env, accId, t).finally(() => TOK_INFLIGHT.delete(accId));
+  TOK_INFLIGHT.set(accId, p);
+  return p;
+}
+
+async function refreshToken(env: Env, accId: string, t: Tokens | null): Promise<string> {
+  const key = `uzum:tok:${accId}`;
   const acc = (await uzumAllAccounts(env)).find((a) => a.id === accId);
   if (!acc) throw new Error("Uzum profili topilmadi — qayta qo'shing");
   let fresh: Tokens | null = null;
@@ -224,7 +239,7 @@ async function uz<T = any>(env: Env, accId0: string, path: string, init: Request
     throw new Error("Uzum hozir band — bir ozdan keyin qayta urinib ko'ring");
   }
   if (res.status === 401 && retry) {
-    await getToken(env, accId, true);
+    await getToken(env, accId, true, tok);
     return uz<T>(env, accId, path, init, false);
   }
   const text = await res.text();
