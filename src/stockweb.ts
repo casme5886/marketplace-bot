@@ -1,5 +1,5 @@
 import type { Env } from "./types";
-import { catalog, forgetLast, loadConf, loadItems, loadLog, normalizeItems, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
+import { UZ_SKIPPED, catalog, forgetLast, loadConf, loadItems, loadLog, normalizeItems, saveConf, saveItems, score, stockSync, type Listing, type Master } from "./fbsstock";
 import { dropMerko, getMerko, merkoProducts, merkoWarehouses, saveMerko, type MerkoProduct } from "./merko";
 import { buildIndex, prep, topMatches } from "./match";
 
@@ -50,6 +50,7 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       items: items
         .filter((m) => errs.length || !m.links.length || m.links.some((k) => byK.has(k)))
         .map((m) => ({ ...m, links: m.links.map((k) => lview(byK.get(k), k)) })),
+      skipped: UZ_SKIPPED.slice(0, 300),
       free: { uz: list.filter((l) => l.mp === "uz" && !linked.has(l.k)).length, oz: list.filter((l) => l.mp === "oz" && !linked.has(l.k)).length, wb: list.filter((l) => l.mp === "wb" && !linked.has(l.k)).length },
       total: { uz: list.filter((l) => l.mp === "uz").length, oz: list.filter((l) => l.mp === "oz").length, wb: list.filter((l) => l.mp === "wb").length },
       log: (await loadLog(env)).slice(0, 15),

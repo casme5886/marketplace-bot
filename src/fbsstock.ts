@@ -91,8 +91,12 @@ function uzBlocked(p: any, k: any): boolean {
   return /BLOCK|BANNED|REJECT/i.test(st);
 }
 
+/** Tashxis: Uzum'dan o'qilgan, lekin katalogga kiritilmagan kartochkalar (arxiv/bloklangan) va ularning holati */
+export let UZ_SKIPPED: { k: string; shop: string; code: string; title: string; why: string; st: unknown }[] = [];
+
 async function uzumListings(env: Env): Promise<Listing[]> {
   const out: Listing[] = [];
+  const skipped: typeof UZ_SKIPPED = [];
   const seen = new Set<number>();
   for (const a of await uzumAccounts(env)) {
     for (const s of await uzumShops(env, a.id).catch(() => [])) {
@@ -103,7 +107,17 @@ async function uzumListings(env: Env): Promise<Listing[]> {
         const list: any[] = r?.productList ?? [];
         for (const p of list) {
           for (const k of p.skuList ?? []) {
-            if (k.archived || uzBlocked(p, k)) continue;
+            if (k.archived || uzBlocked(p, k)) {
+              skipped.push({
+                k: `uz:${k.skuId}`,
+                shop: s.name,
+                code: String(k.sellerItemCode || ""),
+                title: String(k.productTitle || p.title || ""),
+                why: k.archived ? "archived" : "blocked",
+                st: { p: p?.status, pm: p?.moderationStatus, pb: p?.blocked ?? p?.isBlocked, k: k?.status, kv: k?.statusValue, kb: k?.blocked ?? k?.isBlocked, ka: k?.archived },
+              });
+              continue;
+            }
             const variant = String(k.skuTitle || k.characteristics || "").trim();
             out.push({
               k: `uz:${k.skuId}`,
@@ -121,6 +135,7 @@ async function uzumListings(env: Env): Promise<Listing[]> {
       }
     }
   }
+  UZ_SKIPPED = skipped;
   return out;
 }
 
