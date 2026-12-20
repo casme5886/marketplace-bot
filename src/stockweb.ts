@@ -77,6 +77,11 @@ export async function stockApi(env: Env, sub: string, q: URLSearchParams, body: 
       const it = owner.get(x.l.k)!;
       out.push({ ...lview(x.l, x.l.k), s: Math.round(x.s * 100), item: it.id, itemName: it.name, itemMerko: it.merko?.name ?? null });
     }
+    // Eng mos kartochkalar tepada: boshqa tovarga ulangan (masalan Ucare'dagi xuddi shu mahsulot) ham o'xshashligi bo'yicha
+    // erkin kartochkalar orasida turadi. Tovarda allaqachon bor do'kondagi erkin kartochkalar pastroqqa tushadi.
+    const ownShops = new Set((m?.links ?? []).map((k) => list.find((l) => l.k === k)).filter((l): l is Listing => !!l && l.mp === "uz").map((l) => l.shop));
+    const rank = (x: any) => x.s - (!x.item && x.mp === "uz" && ownShops.has(x.shop) ? 25 : 0);
+    out.sort((a, b) => rank(b) - rank(a));
     return { ok: true, list: out };
   }
   // 🧩 Moslashtirish ustasi: Merko mahsulotlari bo'yicha takliflar
